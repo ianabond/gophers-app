@@ -4,7 +4,8 @@ import { PhaserCanvas } from './components/PhaserCanvas';
 import { ShamanBar } from './components/ShamanBar';
 import { SpatialAudioEngine } from './game/audio';
 import type { GameScene, GameUiCallbacks } from './game/GameScene';
-import type { ShamanItemType } from './types/game';
+import type { ConnectionStatus } from './network/socket';
+import type { ItemCounts, ShamanItemType } from './types/game';
 
 const COLORS = [
   '#f8efe4',
@@ -19,18 +20,32 @@ const COLORS = [
 
 export function App() {
   const [username, setUsername] = useState('');
+  const [displayUsername, setDisplayUsername] = useState('');
   const [furColor, setFurColor] = useState(COLORS[0]);
   const [playing, setPlaying] = useState(false);
 
-  const [mapName, setMapName] = useState('Sunlit Meadow');
-  const [secondsLeft, setSecondsLeft] = useState(75);
-  const [isShaman, setIsShaman] = useState(true);
+  const [mapName, setMapName] = useState('Connecting...');
+  const [phase, setPhase] = useState<'waiting' | 'playing' | 'intermission'>('waiting');
+  const [secondsLeft, setSecondsLeft] = useState(20);
+  const [roomName, setRoomName] = useState('Joining room...');
+  const [roomPlayers, setRoomPlayers] = useState(0);
+  const [maxPlayers, setMaxPlayers] = useState(8);
+  const [connectionStatus, setConnectionStatus] =
+    useState<ConnectionStatus>('connecting');
   const [selectedItem, setSelectedItem] =
     useState<ShamanItemType>('plank');
+  const [itemCounts, setItemCounts] = useState<ItemCounts>({
+    plank: 1,
+    crate: 1,
+    mushroom: 1,
+    gust: 1,
+    deleter: 1,
+  });
   const [angleDeg, setAngleDeg] = useState(0);
   const [audioEnabled, setAudioEnabled] = useState(true);
 
   const sceneRef = useRef<GameScene | null>(null);
+  const phaseEndsAtRef = useRef<number>(Date.now() + 20000);
   const audioRef = useRef<SpatialAudioEngine>(
     new SpatialAudioEngine()
   );
@@ -38,26 +53,48 @@ export function App() {
   const callbacksRef = useRef<GameUiCallbacks>({});
 
   callbacksRef.current = {
-    onRoundStart: ({ map, roundEndsAt, isShaman: shaman }) => {
-      setMapName(map.name);
+    onRoundStart: ({ phase: nextPhase, map, roundEndsAt, remainingMs }) => {
+      setPhase(nextPhase);
+      if (map) {
+        setMapName(map.name);
+      }
+      const targetEndsAt =
+        remainingMs !== undefined ? Date.now() + remainingMs : roundEndsAt;
+      phaseEndsAtRef.current = targetEndsAt;
       setSecondsLeft(
-        Math.max(0, Math.ceil((roundEndsAt - Date.now()) / 1000))
+        Math.max(0, Math.ceil((targetEndsAt - Date.now()) / 1000))
       );
-      setIsShaman(shaman);
     },
 
-    onRoundTimerUpdate: (endsAt) => {
+    onRoundTimerUpdate: (endsAt, remainingMs) => {
+      const targetEndsAt =
+        remainingMs !== undefined ? Date.now() + remainingMs : endsAt;
+      phaseEndsAtRef.current = targetEndsAt;
       setSecondsLeft(
-        Math.max(0, Math.ceil((endsAt - Date.now()) / 1000))
+        Math.max(0, Math.ceil((targetEndsAt - Date.now()) / 1000))
       );
     },
 
-    onShamanChanged: (_shaman, shaman) => {
-      setIsShaman(shaman);
+    onRoomUpdated: (room) => {
+      setRoomName(room.roomName);
+      setRoomPlayers(room.roomPlayers);
+      setMaxPlayers(room.maxPlayers);
+    },
+
+    onSelfUsernameAssigned: (assigned) => {
+      setDisplayUsername(assigned);
+    },
+
+    onConnectionStatusChanged: (status) => {
+      setConnectionStatus(status);
     },
 
     onShamanToolChanged: (item) => {
       setSelectedItem(item);
+    },
+
+    onItemCountsChanged: (counts) => {
+      setItemCounts(counts);
     },
 
     onShamanAngleChanged: (angle) => {
@@ -66,13 +103,15 @@ export function App() {
   };
 
   useEffect(() => {
-  if (!playing) return;
+    if (!playing) return;
 
-  const timer = window.setInterval(() => {
-    setSecondsLeft((previous) => Math.max(0, previous - 1));
-  }, 1000);
+    const timer = window.setInterval(() => {
+      setSecondsLeft(
+        Math.max(0, Math.ceil((phaseEndsAtRef.current - Date.now()) / 1000))
+      );
+    }, 250);
 
-  return () => window.clearInterval(timer);
+    return () => window.clearInterval(timer);
   }, [playing]);
 
   const handleSceneReady = useCallback((scene: GameScene | null) => {
@@ -83,6 +122,7 @@ export function App() {
     const cleanUsername = username.trim()
     if (!cleanUsername) return;
     setUsername(cleanUsername)
+    setDisplayUsername(cleanUsername)
     audioRef.current.unlock();
     setPlaying(true);
   }
@@ -200,15 +240,24 @@ export function App() {
         </div>
 
         <div className="game-hud">
-          <span>🌿 {mapName}</span>
-          <span>⏱ {secondsLeft}s</span>
           <span>
-            ✨ {isShaman ? 'You are the Shaman!' : 'Shaman'}
+            🏠 {roomName} ({roomPlayers}/{maxPlayers})
           </span>
+          {phase === 'waiting' ? (
+            <span>⏳ Waiting for players ({secondsLeft}s)</span>
+          ) : (
+            <>
+              <span>🌿 {mapName}</span>
+              <span>⏱ {secondsLeft}s</span>
+            </>
+          )}
           <span>
             <i style={{ backgroundColor: furColor }} />
-            {username}
+            {displayUsername || username}
           </span>
+          {connectionStatus !== 'connected' && (
+            <span>🔌 {connectionStatus}</span>
+          )}
         </div>
 
         <button
@@ -228,9 +277,10 @@ export function App() {
           onSceneReady={handleSceneReady}
         />
 
-        {isShaman && (
+        {phase === 'playing' && (
           <ShamanBar
             selectedItem={selectedItem}
+            itemCounts={itemCounts}
             angleDeg={angleDeg}
             onSelectItem={(item) =>
               sceneRef.current?.setShamanItem(item)
@@ -246,9 +296,9 @@ export function App() {
         <span><kbd>A</kbd> <kbd>D</kbd> Move</span>
         <span><kbd>W</kbd> / <kbd>Space</kbd> Jump</span>
         <span><kbd>F</kbd> Boop</span>
-        <span><kbd>1-4</kbd> Select shaman tool</span>
+        <span><kbd>1-5</kbd> Select item</span>
         <span><kbd>Q</kbd> / <kbd>E</kbd> Rotate</span>
-        <span>Click to place objects</span>
+        <span>Click to use item</span>
       </footer>
     </main>
   );

@@ -33,20 +33,29 @@ export function PhaserCanvas({
       onRoundStart: (p) =>
         callbacksRef.current.onRoundStart?.(p),
 
-      onRoundTimerUpdate: (t) =>
-        callbacksRef.current.onRoundTimerUpdate?.(t),
-
-      onShamanChanged: (s, isS) =>
-        callbacksRef.current.onShamanChanged?.(s, isS),
+      onRoundTimerUpdate: (t, ms) =>
+        callbacksRef.current.onRoundTimerUpdate?.(t, ms),
 
       onShamanToolChanged: (i) =>
         callbacksRef.current.onShamanToolChanged?.(i),
+
+      onItemCountsChanged: (counts) =>
+        callbacksRef.current.onItemCountsChanged?.(counts),
 
       onShamanAngleChanged: (deg) =>
         callbacksRef.current.onShamanAngleChanged?.(deg),
 
       onOnlineCountChanged: (c) =>
         callbacksRef.current.onOnlineCountChanged?.(c),
+
+      onRoomUpdated: (room) =>
+        callbacksRef.current.onRoomUpdated?.(room),
+
+      onSelfUsernameAssigned: (u) =>
+        callbacksRef.current.onSelfUsernameAssigned?.(u),
+
+      onConnectionStatusChanged: (st) =>
+        callbacksRef.current.onConnectionStatusChanged?.(st),
 
       onStatsUpdated: (st) =>
         callbacksRef.current.onStatsUpdated?.(st),
@@ -92,6 +101,7 @@ export function PhaserCanvas({
 
     return () => {
       onSceneReady(null);
+      scene.closeSocket();
       game.destroy(true);
     };
   }, [username, furColor, audio, callbacksRef, onSceneReady]);

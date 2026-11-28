@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
-// import Matter from 'matter-js'; // removed unused import
+import { GameSocket, type ConnectionStatus } from '../network/socket';
 import type {
   AnimState,
+  ItemCounts,
   MapData,
   PlayerSnapshot,
+  RoomInfo,
   ServerMessage,
   ShamanItemType,
   ShamanObject,
@@ -14,105 +16,6 @@ import { drawPlatformTexture, ensureBunnyTexture, generateAllTextures } from './
 
 const WORLD_WIDTH = 1600;
 const WORLD_HEIGHT = 800;
-
-
-const LOCAL_MAPS: MapData[] = [
-  // 1. SUNLIT MEADOW — EASY
-  {
-    id: 'sunlit-meadow',
-    name: 'Sunlit Meadow',
-    theme: 'meadow',
-    roundDurationSec: 75,
-    spawn: { x: 160, y: 550 },
-    carrot: { x: 1380, y: 315 },
-    stump: { x: 250, y: 210 },
-    platforms: [
-      { x: 220, y: 620, w: 340, h: 48, material: 'grass', angle: 0 },
-      { x: 525, y: 545, w: 150, h: 26, material: 'wood', angle: -0.06 },
-      { x: 820, y: 590, w: 250, h: 46, material: 'grass', angle: 0 },
-      { x: 1085, y: 500, w: 72, h: 36, material: 'bouncy', angle: 0 },
-      { x: 1340, y: 375, w: 290, h: 46, material: 'grass', angle: 0 },
-      { x: 1030, y: 295, w: 170, h: 26, material: 'wood', angle: 0.05 },
-      { x: 720, y: 335, w: 185, h: 28, material: 'grass', angle: 0 },
-      { x: 290, y: 265, w: 280, h: 46, material: 'grass', angle: 0 },
-    ],
-  },
-
-  // 2. FROSTY PINE RIDGE — MEDIUM
-  {
-    id: 'frosty-pine-ridge',
-    name: 'Frosty Pine Ridge',
-    theme: 'frost',
-    roundDurationSec: 75,
-    spawn: { x: 160, y: 580 },
-    carrot: { x: 1400, y: 245 },
-    stump: { x: 210, y: 145 },
-    platforms: [
-      { x: 190, y: 650, w: 240, h: 38, material: 'stone', angle: 0 },
-      { x: 410, y: 555, w: 125, h: 22, material: 'ice', angle: -0.06 },
-      { x: 650, y: 465, w: 115, h: 22, material: 'ice', angle: 0.04 },
-      { x: 900, y: 525, w: 130, h: 24, material: 'stone', angle: 0 },
-      { x: 1130, y: 420, w: 120, h: 22, material: 'ice', angle: -0.04 },
-      { x: 1390, y: 300, w: 190, h: 30, material: 'stone', angle: 0 },
-      { x: 1120, y: 280, w: 100, h: 20, material: 'ice', angle: 0 },
-      { x: 850, y: 340, w: 110, h: 20, material: 'ice', angle: 0.05 },
-      { x: 580, y: 350, w: 100, h: 20, material: 'ice', angle: 0 },
-      { x: 340, y: 350, w: 110, h: 22, material: 'stone', angle: 0 },
-    ],
-  },
-
-  // 3. MUSHROOM CAVERN — HARD
-  {
-    id: 'mushroom-cavern',
-    name: 'Mushroom Cavern',
-    theme: 'cavern',
-    roundDurationSec: 75,
-    spawn: { x: 150, y: 580 },
-    carrot: { x: 1400, y: 190 },
-    stump: { x: 210, y: 125 },
-    platforms: [
-      { x: 180, y: 650, w: 220, h: 38, material: 'stone', angle: 0 },
-      { x: 370, y: 550, w: 85, h: 22, material: 'stone', angle: 0 },
-      { x: 570, y: 445, w: 90, h: 28, material: 'bouncy', angle: 0 },
-      { x: 770, y: 340, w: 100, h: 22, material: 'stone', angle: 0 },
-      { x: 970, y: 445, w: 90, h: 28, material: 'bouncy', angle: 0 },
-      { x: 1160, y: 335, w: 100, h: 22, material: 'stone', angle: 0 },
-      { x: 1400, y: 245, w: 190, h: 30, material: 'stone', angle: 0 },
-      { x: 1180, y: 205, w: 85, h: 20, material: 'stone', angle: 0 },
-      { x: 950, y: 245, w: 90, h: 22, material: 'bouncy', angle: 0 },
-      { x: 720, y: 180, w: 100, h: 22, material: 'stone', angle: 0 },
-      { x: 470, y: 260, w: 85, h: 22, material: 'bouncy', angle: 0 },
-      { x: 300, y: 350, w: 100, h: 22, material: 'stone', angle: 0 },
-    ],
-  },
-
-  // 4. TWILIGHT HOLLOW — VERY HARD / PARKOUR
-  {
-    id: 'twilight-hollow',
-    name: 'Twilight Hollow',
-    theme: 'twilight',
-    roundDurationSec: 90,
-    spawn: { x: 120, y: 620 },
-    carrot: { x: 1430, y: 165 },
-    stump: { x: 180, y: 110 },
-    platforms: [
-      { x: 140, y: 690, w: 160, h: 30, material: 'stone', angle: 0 },
-      { x: 300, y: 575, w: 75, h: 18, material: 'wood', angle: 0.04 },
-      { x: 470, y: 475, w: 70, h: 18, material: 'stone', angle: -0.05 },
-      { x: 640, y: 565, w: 75, h: 18, material: 'wood', angle: 0 },
-      { x: 810, y: 430, w: 65, h: 18, material: 'stone', angle: 0.05 },
-      { x: 980, y: 330, w: 70, h: 18, material: 'wood', angle: 0 },
-      { x: 1150, y: 420, w: 65, h: 18, material: 'stone', angle: -0.04 },
-      { x: 1320, y: 300, w: 75, h: 18, material: 'wood', angle: 0 },
-      { x: 1450, y: 210, w: 180, h: 28, material: 'stone', angle: 0 },
-      { x: 1220, y: 185, w: 65, h: 18, material: 'stone', angle: 0 },
-      { x: 1020, y: 120, w: 65, h: 18, material: 'wood', angle: 0 },
-      { x: 800, y: 220, w: 65, h: 18, material: 'stone', angle: 0 },
-      { x: 580, y: 135, w: 65, h: 18, material: 'wood', angle: 0 },
-      { x: 380, y: 240, w: 75, h: 18, material: 'stone', angle: 0 },
-    ],
-  },
-];
 
 
 interface ThemePalette {
@@ -169,16 +72,19 @@ const EMOTE_ICONS: Record<string, string> = {
 
 export interface GameUiCallbacks {
   onRoundStart?: (payload: {
+    phase: 'waiting' | 'playing' | 'intermission';
     map: MapData;
-    shaman: string | null;
     roundEndsAt: number;
-    isShaman: boolean;
+    remainingMs?: number;
   }) => void;
-  onRoundTimerUpdate?: (endsAt: number) => void;
-  onShamanChanged?: (shaman: string | null, isShaman: boolean) => void;
+  onRoundTimerUpdate?: (endsAt: number, remainingMs?: number) => void;
   onShamanToolChanged?: (itemType: ShamanItemType) => void;
+  onItemCountsChanged?: (counts: ItemCounts) => void;
   onShamanAngleChanged?: (deg: number) => void;
   onOnlineCountChanged?: (count: number) => void;
+  onRoomUpdated?: (room: RoomInfo) => void;
+  onSelfUsernameAssigned?: (username: string) => void;
+  onConnectionStatusChanged?: (status: ConnectionStatus) => void;
   onStatsUpdated?: (stats: { carrotsCollected: number; firstPlaces: number }) => void;
   onChatMessage?: (username: string, text: string) => void;
   onSystemChat?: (text: string) => void;
@@ -227,14 +133,21 @@ export class GameScene extends Phaser.Scene {
   private uiCallbacks: GameUiCallbacks | null = null;
 
   private selfUsername: string | null = null;
-  private shamanUsername: string | null = null;
   private currentMap: MapData | null = null;
-  private phase: 'playing' | 'intermission' = 'playing';
+  private phase: 'waiting' | 'playing' | 'intermission' = 'waiting';
 
-  private roundEndsAt = 0;
-  private firstFinisherUsername: string | null = null;
-  private roundTransitionPending = false;
-  private mapRotation: MapData[] = [];
+  private socket: GameSocket | null = null;
+  private spawnGraceUntil = 0;
+  private lastCarrotAttemptAt = 0;
+  private lastStumpAttemptAt = 0;
+  private lastRespawnSentAt = 0;
+  private itemCounts: ItemCounts = {
+    plank: 1,
+    crate: 1,
+    mushroom: 1,
+    gust: 1,
+    deleter: 1,
+  };
 
   private remoteBunnies = new Map<string, BunnyVisual>();
   private shamanObjects = new Map<string, ShamanObjectEntry>();
@@ -255,6 +168,8 @@ export class GameScene extends Phaser.Scene {
     rightWallContacts: 0,
     coyoteUntil: 0,
     jumpBufferUntil: 0,
+    justJumpedUntil: 0,
+    knockbackUntil: 0,
     lastBoopAt: 0,
     lastStateSentAt: 0,
     lastPreviewSentAt: 0,
@@ -263,7 +178,6 @@ export class GameScene extends Phaser.Scene {
   private selectedShamanItem: ShamanItemType = 'plank';
   private shamanAngleRad = 0;
   private localGhost: Phaser.GameObjects.Image | null = null;
-  private remoteGhost: Phaser.GameObjects.Image | null = null;
   private bannerText: Phaser.GameObjects.Text | null = null;
   private carrotSprite: Phaser.GameObjects.Image | null = null;
   private stumpSprite: Phaser.GameObjects.Image | null = null;
@@ -361,181 +275,28 @@ init(data: GameSceneInitData): void {
       .setAlpha(0);
 
     this.localGhost = this.add.image(0, 0, 'shaman_plank').setAlpha(0).setDepth(18);
-    this.remoteGhost = this.add.image(0, 0, 'shaman_plank').setAlpha(0).setDepth(17).setTint(0xffe08a);
 
-    this.startLocalGame();
-  }
-
-private endLocalRound(): void {
-  this.roundTransitionPending = true;
-  this.phase = 'intermission';
-
-  this.showBanner('Round over! Next map loading...');
-
-  this.time.delayedCall(2500, () => {
-    this.startNextLocalRound();
-  });
-}
-
-private startNextLocalRound(): void {
-  // Choose a different map from the previous round.
-  const map = this.getNextLocalMap();
-
-  // The first bunny to reach the nest becomes the next shaman.
-  // If nobody finished, choose a random player.
-  const playerNames = [
-    this.localUsername,
-    ...Array.from(this.remoteBunnies.keys()),
-  ];
-
-  const nextShaman =
-    this.firstFinisherUsername &&
-    playerNames.includes(this.firstFinisherUsername)
-      ? this.firstFinisherUsername
-      : Phaser.Utils.Array.GetRandom(playerNames);
-
-  this.phase = 'playing';
-  this.roundEndsAt = Date.now() + map.roundDurationSec * 1000;
-  this.firstFinisherUsername = null;
-  this.roundTransitionPending = false;
-
-  // Load the new map and clear the previous map's objects.
-  this.loadMap(map);
-  this.updateShaman(nextShaman);
-
-  // Reset the local bunny.
-  if (this.localBunny?.matterBody) {
-    this.matter.body.setPosition(this.localBunny.matterBody, {
-      x: map.spawn.x,
-      y: map.spawn.y,
+    this.socket = new GameSocket({
+      username: this.localUsername,
+      furColor: this.localFurColor,
+      onMessage: (msg) => this.handleServerMessage(msg),
+      onStatusChange: (status) => {
+        this.uiCallbacks?.onConnectionStatusChanged?.(status);
+        if (status === 'disconnected') {
+          this.showBanner('Disconnected from room. Refresh to rejoin.');
+        }
+      },
     });
+    this.socket.connect();
 
-    this.matter.body.setVelocity(this.localBunny.matterBody, {
-      x: 0,
-      y: 0,
-    });
-
-    this.localBunny.setPosition(map.spawn.x, map.spawn.y);
-    this.localBunny.targetX = map.spawn.x;
-    this.localBunny.targetY = map.spawn.y;
-    this.localBunny.setVisible(true);
-    this.localBunny.hasCarrot = false;
-    this.localBunny.finished = false;
-    this.localBunny.carrotSprite.setVisible(false);
-
-    this.localState.hasCarrot = false;
-    this.localState.finished = false;
-    this.localState.groundContacts = 0;
-    this.localState.iceContacts = 0;
-    this.localState.leftWallContacts = 0;
-    this.localState.rightWallContacts = 0;
-    this.localState.coyoteUntil = 0;
-    this.localState.jumpBufferUntil = 0;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.closeSocket());
+    this.events.once(Phaser.Scenes.Events.DESTROY, () => this.closeSocket());
   }
 
-  // Reset all remote bunnies.
-  for (const bunny of this.remoteBunnies.values()) {
-    bunny.hasCarrot = false;
-    bunny.finished = false;
-    bunny.setVisible(true);
-    bunny.carrotSprite.setVisible(false);
-    bunny.setPosition(map.spawn.x, map.spawn.y);
-    bunny.targetX = map.spawn.x;
-    bunny.targetY = map.spawn.y;
+  public closeSocket(): void {
+    this.socket?.close();
+    this.socket = null;
   }
-
-  // Update the React HUD with the new round information.
-  this.uiCallbacks?.onRoundStart?.({
-    map,
-    shaman: nextShaman,
-    roundEndsAt: this.roundEndsAt,
-    isShaman: nextShaman === this.selfUsername,
-  });
-
-  this.showBanner(`${map.name} · Shaman: ${nextShaman}`);
-}
-
-private getNextLocalMap(): MapData {
-  // Refill the rotation when every map has been played.
-  if (this.mapRotation.length === 0) {
-    this.mapRotation = [...LOCAL_MAPS];
-
-    // Shuffle the maps using Fisher-Yates.
-    for (let i = this.mapRotation.length - 1; i > 0; i--) {
-      const j = Phaser.Math.Between(0, i);
-
-      [
-        this.mapRotation[i],
-        this.mapRotation[j],
-      ] = [
-        this.mapRotation[j],
-        this.mapRotation[i],
-      ];
-    }
-
-    // Avoid repeating the previous map across rotation cycles.
-    if (
-      this.currentMap &&
-      this.mapRotation.length > 1 &&
-      this.mapRotation[0].id === this.currentMap.id
-    ) {
-      [
-        this.mapRotation[0],
-        this.mapRotation[1],
-      ] = [
-        this.mapRotation[1],
-        this.mapRotation[0],
-      ];
-    }
-  }
-
-  return this.mapRotation.shift()!;
-}
-
-private startLocalGame(): void {
-  const map = this.getNextLocalMap();
-
-  this.selfUsername = this.localUsername;
-  this.phase = 'playing';
-
-  this.roundEndsAt = Date.now() + map.roundDurationSec * 1000;
-  this.firstFinisherUsername = null;
-  this.roundTransitionPending = false;
-
-  this.loadMap(map);
-
-  // In single-player, you are the only player,
-  // so you automatically become the shaman.
-  this.updateShaman(this.localUsername);
-
-  const player: PlayerSnapshot = {
-    username: this.localUsername,
-    furColor: this.localFurColor,
-    x: map.spawn.x,
-    y: map.spawn.y,
-    vx: 0,
-    vy: 0,
-    facing: 1,
-    anim: 'idle',
-    hasCarrot: false,
-    finished: false,
-    place: null,
-    carrotsCollected: 0,
-    firstPlaces: 0,
-    shamanSaves: 0,
-  };
-
-  this.createLocalBunny(player);
-
-  this.uiCallbacks?.onRoundStart?.({
-    map,
-    shaman: this.localUsername,
-    roundEndsAt: this.roundEndsAt,
-    isShaman: true,
-  });
-
-  this.showBanner('Collect the Golden Carrot! 🥕');
-}
 
 
   private setupInputs(): void {
@@ -560,13 +321,13 @@ private startLocalGame(): void {
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       this.audio?.unlock();
       if (this.isTypingInInput()) return;
-      if (this.isLocalShaman() && this.phase === 'playing') {
+      if (this.phase === 'playing' && !this.localState.finished) {
         this.spawnShamanItemAt(pointer.worldX, pointer.worldY);
       }
     });
 
     this.input.on('wheel', (_pointer: Phaser.Input.Pointer, _objs: unknown[], _dx: number, deltaY: number) => {
-      if (this.isLocalShaman()) {
+      if (this.phase === 'playing' && !this.localState.finished) {
         this.rotateShamanItem(deltaY > 0 ? 15 : -15);
       }
     });
@@ -575,10 +336,6 @@ private startLocalGame(): void {
   private isTypingInInput(): boolean {
     const active = document.activeElement;
     return Boolean(active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA'));
-  }
-
-  private isLocalShaman(): boolean {
-    return Boolean(this.selfUsername && this.shamanUsername === this.selfUsername);
   }
 
   public setShamanItem(itemType: ShamanItemType): void {
@@ -609,6 +366,15 @@ private startLocalGame(): void {
   }
 
   private setupCollisions(): void {
+    // Recompute active sensor contacts every physics step so removing platforms
+    // or teleporting never leaves stale jump/wall contact counts stuck > 0.
+    this.matter.world.on('beforeupdate', () => {
+      this.localState.groundContacts = 0;
+      this.localState.iceContacts = 0;
+      this.localState.leftWallContacts = 0;
+      this.localState.rightWallContacts = 0;
+    });
+
     this.matter.world.on('afterupdate', () => {
       const b = this.localBunny?.matterBody;
       if (this.localBunny && b) {
@@ -618,83 +384,116 @@ private startLocalGame(): void {
 
     this.matter.world.on('collisionstart', (event: Phaser.Physics.Matter.Events.CollisionStartEvent) => {
       for (const pair of event.pairs) {
-        this.handleSensorPair(pair.bodyA, pair.bodyB, 1);
-        this.handleSensorPair(pair.bodyB, pair.bodyA, 1);
+        this.handleBouncePair(pair.bodyA, pair.bodyB);
+        this.handleBouncePair(pair.bodyB, pair.bodyA);
       }
     });
 
-    this.matter.world.on('collisionend', (event: Phaser.Physics.Matter.Events.CollisionEndEvent) => {
+    this.matter.world.on('collisionactive', (event: Phaser.Physics.Matter.Events.CollisionActiveEvent) => {
       for (const pair of event.pairs) {
-        this.handleSensorPair(pair.bodyA, pair.bodyB, -1);
-        this.handleSensorPair(pair.bodyB, pair.bodyA, -1);
+        this.recordActiveSensorPair(pair.bodyA, pair.bodyB);
+        this.recordActiveSensorPair(pair.bodyB, pair.bodyA);
       }
     });
   }
 
-  private handleSensorPair(sensor: MatterJS.BodyType, other: MatterJS.BodyType, delta: number): void {
+  private handleBouncePair(sensor: MatterJS.BodyType, other: MatterJS.BodyType): void {
+    const bunnyBody = this.localBunny?.matterBody;
+    if (!this.localBunny || !bunnyBody || other.isSensor) return;
+    if (sensor.label !== 'bunny_foot' || other.label !== 'bouncy_mushroom' || this.localState.finished) {
+      return;
+    }
+
+    this.matter.body.setVelocity(bunnyBody, {
+      x: bunnyBody.velocity.x,
+      y: -14.2,
+    });
+    this.localState.coyoteUntil = 0;
+    this.localState.justJumpedUntil = this.time.now + 150;
+    this.audio?.playBounce(this.localBunny.x, this.localBunny.y);
+    this.sparkleEmitter.emitParticleAt(this.localBunny.x, this.localBunny.y + 14, 10);
+    const sprite = this.bodyToSprite.get(other.id);
+    if (sprite) {
+      this.tweens.add({
+        targets: sprite,
+        scaleX: 1.25,
+        scaleY: 0.68,
+        duration: 90,
+        yoyo: true,
+      });
+    }
+  }
+
+  private recordActiveSensorPair(sensor: MatterJS.BodyType, other: MatterJS.BodyType): void {
     const bunnyBody = this.localBunny?.matterBody;
     if (!this.localBunny || !bunnyBody || other.isSensor) return;
 
     if (sensor.label === 'bunny_foot') {
-      this.localState.groundContacts = Math.max(0, this.localState.groundContacts + delta);
+      this.localState.groundContacts++;
       if (other.label === 'ice_platform') {
-        this.localState.iceContacts = Math.max(0, this.localState.iceContacts + delta);
+        this.localState.iceContacts++;
       }
-      if (delta > 0 && other.label === 'bouncy_mushroom' && !this.localState.finished) {
-        this.matter.body.setVelocity(bunnyBody, {
-          x: bunnyBody.velocity.x,
-          y: -14.2,
-        });
-        this.audio?.playBounce(this.localBunny.x, this.localBunny.y);
-        this.sparkleEmitter.emitParticleAt(this.localBunny.x, this.localBunny.y + 14, 10);
-        const sprite = this.bodyToSprite.get(other.id);
-        if (sprite) {
-          this.tweens.add({
-            targets: sprite,
-            scaleX: 1.25,
-            scaleY: 0.68,
-            duration: 90,
-            yoyo: true,
-          });
-        }
+    } else if (other.label !== 'remote_bunny') {
+      if (sensor.label === 'bunny_wall_l') {
+        this.localState.leftWallContacts++;
+      } else if (sensor.label === 'bunny_wall_r') {
+        this.localState.rightWallContacts++;
       }
-    } else if (sensor.label === 'bunny_wall_l') {
-      this.localState.leftWallContacts = Math.max(0, this.localState.leftWallContacts + delta);
-    } else if (sensor.label === 'bunny_wall_r') {
-      this.localState.rightWallContacts = Math.max(0, this.localState.rightWallContacts + delta);
     }
   }
 
   public handleServerMessage(msg: ServerMessage): void {
     switch (msg.type) {
       case 'welcome':
-        if (!this.scene.isActive() || !this.textures.exists('carrot')) {
-          //this.pendingWelcome = msg;
-        } else {
-          this.applyWelcome(msg);
-        }
+        this.applyWelcome(msg);
+        break;
+      case 'waiting_start':
+        this.applyWaitingStart(msg);
         break;
       case 'round_start':
         this.applyRoundStart(msg);
         break;
       case 'round_ended':
         this.phase = 'intermission';
+        this.uiCallbacks?.onRoundStart?.({
+          phase: 'intermission',
+          map: this.currentMap!,
+          roundEndsAt: msg.nextRoundAt,
+          remainingMs: msg.remainingMs,
+        });
         this.showBanner('Round Complete! Next meadow loading...');
         break;
       case 'round_ending_soon':
-        this.uiCallbacks?.onRoundTimerUpdate?.(msg.roundEndsAt);
+        this.uiCallbacks?.onRoundTimerUpdate?.(msg.roundEndsAt, msg.remainingMs);
+        if (!this.localState.finished) {
+          this.showBanner('First bunny made it! Round ending soon!');
+        }
         break;
       case 'player_joined':
         if (msg.player.username !== this.selfUsername) {
           this.spawnOrUpdateRemoteBunny(msg.player);
         }
-        this.updateShaman(msg.shaman);
+        if (msg.roomName && msg.roomPlayers !== undefined && msg.maxPlayers !== undefined) {
+          this.uiCallbacks?.onRoomUpdated?.({
+            roomId: msg.roomId || '',
+            roomName: msg.roomName,
+            roomPlayers: msg.roomPlayers,
+            maxPlayers: msg.maxPlayers,
+          });
+        }
         this.uiCallbacks?.onOnlineCountChanged?.(this.remoteBunnies.size + (this.localBunny ? 1 : 0));
         this.uiCallbacks?.onSystemChat?.(`${msg.player.username} hopped into the meadow!`);
         break;
       case 'player_left':
         this.removeRemoteBunny(msg.username);
-        this.updateShaman(msg.shaman);
+        if (msg.roomName && msg.roomPlayers !== undefined && msg.maxPlayers !== undefined) {
+          this.uiCallbacks?.onRoomUpdated?.({
+            roomId: msg.roomId || '',
+            roomName: msg.roomName,
+            roomPlayers: msg.roomPlayers,
+            maxPlayers: msg.maxPlayers,
+          });
+        }
         this.uiCallbacks?.onOnlineCountChanged?.(this.remoteBunnies.size + (this.localBunny ? 1 : 0));
         this.uiCallbacks?.onSystemChat?.(`${msg.username} hopped away.`);
         break;
@@ -713,14 +512,17 @@ private startLocalGame(): void {
       case 'boop_effect':
         this.onBoopEffect(msg);
         break;
+      case 'player_collision':
+        this.onPlayerCollision(msg);
+        break;
       case 'object_spawned':
         this.spawnShamanObject(msg.object, true);
         break;
       case 'object_removed':
         this.removeShamanObject(msg.id);
         break;
-      case 'shaman_preview':
-        this.onRemoteShamanPreview(msg);
+      case 'inventory_update':
+        this.setItemCounts(msg.items);
         break;
       case 'emote':
         this.showBunnyEmote(msg.username, msg.emote);
@@ -731,16 +533,53 @@ private startLocalGame(): void {
     }
   }
 
+  private resetContactState(): void {
+    this.localState.groundContacts = 0;
+    this.localState.iceContacts = 0;
+    this.localState.leftWallContacts = 0;
+    this.localState.rightWallContacts = 0;
+    this.localState.coyoteUntil = 0;
+    this.localState.jumpBufferUntil = 0;
+    this.localState.justJumpedUntil = 0;
+    this.localState.knockbackUntil = 0;
+  }
+
+  private setItemCounts(items?: Partial<ItemCounts>): void {
+    this.itemCounts = {
+      plank: items?.plank ?? 1,
+      crate: items?.crate ?? 1,
+      mushroom: items?.mushroom ?? 1,
+      gust: items?.gust ?? 1,
+      deleter: items?.deleter ?? 1,
+    };
+    this.uiCallbacks?.onItemCountsChanged?.({ ...this.itemCounts });
+  }
+
   private applyWelcome(msg: WelcomeMessage): void {
     this.selfUsername = msg.selfUsername;
     this.phase = msg.phase;
+    this.lastCarrotAttemptAt = 0;
+    this.lastStumpAttemptAt = 0;
+    this.spawnGraceUntil = Date.now() + 1200;
+    this.resetContactState();
+
+    this.uiCallbacks?.onSelfUsernameAssigned?.(msg.selfUsername);
+    this.uiCallbacks?.onRoomUpdated?.({
+      roomId: msg.roomId,
+      roomName: msg.roomName,
+      roomPlayers: msg.roomPlayers,
+      maxPlayers: msg.maxPlayers,
+    });
+
+    const selfSnapshot = msg.players.find((p) => p.username === this.selfUsername);
+    this.setItemCounts(selfSnapshot?.items);
+
     this.loadMap(msg.map);
-    this.updateShaman(msg.shaman);
     this.uiCallbacks?.onRoundStart?.({
+      phase: msg.phase,
       map: msg.map,
-      shaman: msg.shaman,
       roundEndsAt: msg.roundEndsAt,
-      isShaman: this.isLocalShaman(),
+      remainingMs: msg.remainingMs,
     });
 
     if (this.localBunny) {
@@ -765,23 +604,73 @@ private startLocalGame(): void {
     }
 
     this.uiCallbacks?.onOnlineCountChanged?.(msg.players.length);
+    if (msg.phase === 'waiting') {
+      this.showBanner(`${msg.roomName} · Waiting for players...`);
+    } else {
+      this.showBanner(`${msg.roomName} · ${msg.map.name}`);
+    }
+  }
+
+  private applyWaitingStart(msg: Extract<ServerMessage, { type: 'waiting_start' }>): void {
+    this.phase = 'waiting';
+    this.lastCarrotAttemptAt = 0;
+    this.lastStumpAttemptAt = 0;
+    this.spawnGraceUntil = Date.now() + 1200;
+    this.resetContactState();
+
+    if (msg.roomName && msg.roomPlayers !== undefined && msg.maxPlayers !== undefined) {
+      this.uiCallbacks?.onRoomUpdated?.({
+        roomId: msg.roomId || '',
+        roomName: msg.roomName,
+        roomPlayers: msg.roomPlayers,
+        maxPlayers: msg.maxPlayers,
+      });
+    }
+
+    this.setItemCounts();
+    this.loadMap(msg.map);
+    this.uiCallbacks?.onRoundStart?.({
+      phase: 'waiting',
+      map: msg.map,
+      roundEndsAt: msg.roundEndsAt,
+      remainingMs: msg.remainingMs,
+    });
+
+    this.resetBunniesToSpawn(msg.map, msg.players);
+    this.showBanner('Waiting for players... Next round starts soon!');
   }
 
   private applyRoundStart(msg: Extract<ServerMessage, { type: 'round_start' }>): void {
     this.phase = 'playing';
+    this.lastCarrotAttemptAt = 0;
+    this.lastStumpAttemptAt = 0;
+    this.spawnGraceUntil = Date.now() + 1200;
+    this.resetContactState();
+
+    const selfSnapshot = msg.players?.find((p) => p.username === this.selfUsername);
+    this.setItemCounts(selfSnapshot?.items);
+
     this.loadMap(msg.map);
-    this.updateShaman(msg.shaman);
     this.uiCallbacks?.onRoundStart?.({
+      phase: 'playing',
       map: msg.map,
-      shaman: msg.shaman,
       roundEndsAt: msg.roundEndsAt,
-      isShaman: this.isLocalShaman(),
+      remainingMs: msg.remainingMs,
     });
 
+    this.resetBunniesToSpawn(msg.map, msg.players);
+    this.showBanner(`${msg.map.name} · Collect the Golden Carrot! 🥕`);
+  }
+
+  private resetBunniesToSpawn(map: MapData, players?: PlayerSnapshot[]): void {
+    const selfSpawn = players?.find((p) => p.username === this.selfUsername);
+    const spawnX = selfSpawn?.x ?? map.spawn.x;
+    const spawnY = selfSpawn?.y ?? map.spawn.y;
+
     if (this.localBunny?.matterBody) {
-      const spawn = msg.map.spawn;
-      this.matter.body.setPosition(this.localBunny.matterBody, { x: spawn.x, y: spawn.y });
+      this.matter.body.setPosition(this.localBunny.matterBody, { x: spawnX, y: spawnY });
       this.matter.body.setVelocity(this.localBunny.matterBody, { x: 0, y: 0 });
+      this.localBunny.setPosition(spawnX, spawnY);
       this.localBunny.setVisible(true);
       this.localState.hasCarrot = false;
       this.localState.finished = false;
@@ -789,18 +678,26 @@ private startLocalGame(): void {
     }
 
     for (const rb of this.remoteBunnies.values()) {
+      const remoteSpawn = players?.find((p) => p.username === rb.username);
+      const rx = remoteSpawn?.x ?? map.spawn.x;
+      const ry = remoteSpawn?.y ?? map.spawn.y;
       rb.hasCarrot = false;
       rb.finished = false;
       rb.setVisible(true);
       rb.carrotSprite.setVisible(false);
+      rb.setPosition(rx, ry);
+      rb.targetX = rx;
+      rb.targetY = ry;
+      if (rb.matterBody) {
+        this.matter.body.setPosition(rb.matterBody, { x: rx, y: ry });
+        rb.matterBody.isSensor = true;
+      }
     }
-
-    const shamanTag = msg.shaman ? ` · Shaman: ${msg.shaman}` : '';
-    this.showBanner(`${msg.map.name}${shamanTag}`);
   }
 
   private loadMap(map: MapData): void {
     this.currentMap = map;
+    this.resetContactState();
 
     for (const b of this.staticBodies) {
       this.matter.world.remove(b);
@@ -822,9 +719,13 @@ private startLocalGame(): void {
     }
 
     this.carrotSprite?.destroy();
+    this.carrotSprite = null;
     this.stumpSprite?.destroy();
+    this.stumpSprite = null;
     this.stumpHint?.destroy();
+    this.stumpHint = null;
     this.ambientEmitter?.destroy();
+    this.ambientEmitter = null;
 
     this.buildParallaxBackground(map.theme);
 
@@ -853,6 +754,10 @@ private startLocalGame(): void {
         this.platformDisplays.push(sprite);
       }
     });
+
+    if (this.phase === 'waiting' || map.id === 'meadow-lobby') {
+      return;
+    }
 
     this.carrotSprite = this.add.image(map.carrot.x, map.carrot.y, 'carrot').setDepth(7);
     this.tweens.add({
@@ -1019,13 +924,20 @@ private startLocalGame(): void {
     this.localState.rightWallContacts = 0;
 
     this.cameras.main.startFollow(container, true, 0.11, 0.11);
-    this.refreshCrownState();
   }
 
   private spawnOrUpdateRemoteBunny(p: PlayerSnapshot): void {
     let rb = this.remoteBunnies.get(p.username);
     if (!rb) {
       rb = this.createBunnyContainer(p);
+      // Give remote bunnies a solid Matter.js collider so players physically collide.
+      rb.matterBody = this.matter.add.rectangle(p.x, p.y + 2, 26, 40, {
+        isStatic: true,
+        isSensor: Boolean(p.finished) || Date.now() < this.spawnGraceUntil,
+        chamfer: { radius: 10 },
+        friction: 0.05,
+        label: 'remote_bunny',
+      });
       this.remoteBunnies.set(p.username, rb);
     } else {
       rb.targetX = p.x;
@@ -1036,34 +948,17 @@ private startLocalGame(): void {
       rb.finished = Boolean(p.finished);
       rb.carrotSprite.setVisible(rb.hasCarrot);
       rb.setVisible(!rb.finished);
+      if (rb.matterBody) {
+        rb.matterBody.isSensor = rb.finished || Date.now() < this.spawnGraceUntil;
+      }
     }
   }
 
   private removeRemoteBunny(username: string): void {
     const rb = this.remoteBunnies.get(username);
     if (rb) {
-      rb.destroy();
+      this.destroyBunnyVisual(rb);
       this.remoteBunnies.delete(username);
-    }
-  }
-
-  private updateShaman(shamanUsername: string | null): void {
-    this.shamanUsername = shamanUsername;
-    this.refreshCrownState();
-    this.uiCallbacks?.onShamanChanged?.(shamanUsername, this.isLocalShaman());
-  }
-
-  private refreshCrownState(): void {
-    const apply = (bunny: BunnyVisual | null): void => {
-      if (!bunny) return;
-      const isSham = bunny.username === this.shamanUsername;
-      bunny.aura.setVisible(isSham);
-      bunny.crown.setVisible(isSham);
-      bunny.nameTag.setY(isSham ? -46 : -40);
-    };
-    apply(this.localBunny);
-    for (const rb of this.remoteBunnies.values()) {
-      apply(rb);
     }
   }
 
@@ -1132,7 +1027,7 @@ private startLocalGame(): void {
     this.shamanObjects.delete(id);
   }
 
-   private deleteShamanObjectAt(x: number, y: number): void {
+  private deleteShamanObjectAt(x: number, y: number): void {
     // Check objects from top to bottom so the topmost object is selected.
     const objects = Array.from(this.shamanObjects.values()).reverse();
 
@@ -1142,42 +1037,31 @@ private startLocalGame(): void {
       const bounds = obj.sprite.getBounds();
 
       if (bounds.contains(x, y)) {
-        this.removeShamanObject(obj.id);
-        this.sparkleEmitter.emitParticleAt(x, y, 8);
+        this.socket?.send({
+          type: 'shaman_remove',
+          objectId: obj.id,
+        });
         return;
       }
     }
   }
- private spawnShamanItemAt(x: number, y: number): void {
-  if (this.selectedShamanItem === 'deleter') {
-    this.deleteShamanObjectAt(x, y);
-    return;
-  }
 
-  const object: ShamanObject = {
-    id: `local-${Date.now()}-${Math.random()}`,
-    type: this.selectedShamanItem,
-    x,
-    y,
-    angle: this.shamanAngleRad,
-  };
+  private spawnShamanItemAt(x: number, y: number): void {
+    if ((this.itemCounts[this.selectedShamanItem] ?? 0) <= 0) {
+      return;
+    }
+    if (this.selectedShamanItem === 'deleter') {
+      this.deleteShamanObjectAt(x, y);
+      return;
+    }
 
-  this.spawnShamanObject(object, true);
-}
-
-  private onRemoteShamanPreview(msg: Extract<ServerMessage, { type: 'shaman_preview' }>): void {
-    if (!this.remoteGhost || msg.shaman === this.selfUsername) return;
-    const textureMap: Partial<Record<ShamanItemType, string>> = {
-      plank: 'shaman_plank',
-      crate: 'shaman_crate',
-      mushroom: 'mushroom_pad',
-      gust: 'gust_orb',
-    };
-    this.remoteGhost
-      .setTexture(textureMap[msg.itemType] || 'shaman_plank')
-      .setPosition(msg.x, msg.y)
-      .setRotation(msg.angle || 0)
-      .setAlpha(0.38);
+    this.socket?.send({
+      type: 'shaman_spawn',
+      itemType: this.selectedShamanItem,
+      x,
+      y,
+      angle: this.shamanAngleRad,
+    });
   }
 
   private applySnapshot(msg: Extract<ServerMessage, { type: 'snapshot' }>): void {
@@ -1221,13 +1105,11 @@ private startLocalGame(): void {
       this.localState.hasCarrot = true;
       this.localBunny?.carrotSprite.setVisible(true);
       this.stumpHint?.setText('Bring Carrot to Stump! 🥕');
+      this.showBanner('Golden Carrot Collected! 🥕');
     }
   }
 
   private onBunnyNested(msg: Extract<ServerMessage, { type: 'bunny_nested' }>): void {
-    if (!this.firstFinisherUsername) {
-      this.firstFinisherUsername = msg.username;
-    }
     this.leafEmitter.emitParticleAt(msg.x, msg.y - 20, 18);
     this.sparkleEmitter.emitParticleAt(msg.x, msg.y - 20, 14);
     this.audio?.playNestEntry(msg.x, msg.y);
@@ -1246,6 +1128,9 @@ private startLocalGame(): void {
       if (rb) {
         rb.finished = true;
         rb.setVisible(false);
+        if (rb.matterBody) {
+          rb.matterBody.isSensor = true;
+        }
       }
     }
     this.uiCallbacks?.onSystemChat?.(`${msg.username} burrowed into the stump (#${msg.place})!`);
@@ -1256,9 +1141,13 @@ private startLocalGame(): void {
     this.matter.body.setPosition(this.localBunny.matterBody, { x: msg.x, y: msg.y });
     this.matter.body.setVelocity(this.localBunny.matterBody, { x: 0, y: 0 });
     this.localState.hasCarrot = false;
+    this.lastCarrotAttemptAt = 0;
+    this.lastStumpAttemptAt = 0;
+    this.resetContactState();
+    this.spawnGraceUntil = Date.now() + 1200;
     this.localBunny.carrotSprite.setVisible(false);
     this.carrotSprite?.setAlpha(1);
-    this.stumpHint?.setText('Stump Nest');
+    this.stumpHint?.setText(this.phase === 'waiting' ? 'Waiting for players...' : 'Stump Nest');
     this.dustEmitter.emitParticleAt(msg.x, msg.y + 16, 10);
   }
 
@@ -1279,9 +1168,27 @@ private startLocalGame(): void {
       const hit = (msg.impulses || []).find((i) => i.username === this.selfUsername);
       if (hit) {
         this.matter.body.setVelocity(this.localBunny.matterBody, {
-          x: hit.vx / 48,
-          y: hit.vy / 48,
+          x: hit.vx,
+          y: hit.vy,
         });
+        this.localState.knockbackUntil = this.time.now + 280;
+        this.localState.coyoteUntil = 0;
+        this.localState.justJumpedUntil = this.time.now + 150;
+      }
+    }
+  }
+
+  private onPlayerCollision(msg: Extract<ServerMessage, { type: 'player_collision' }>): void {
+    this.dustEmitter.emitParticleAt(msg.x, msg.y, 6);
+    if (this.localBunny?.matterBody && !this.localState.finished) {
+      const hit = (msg.impulses || []).find((i) => i.username === this.selfUsername);
+      if (hit) {
+        this.audio?.playHop(msg.x, msg.y);
+        this.matter.body.setVelocity(this.localBunny.matterBody, {
+          x: hit.vx,
+          y: hit.vy,
+        });
+        this.localState.knockbackUntil = this.time.now + 180;
       }
     }
   }
@@ -1321,30 +1228,8 @@ private startLocalGame(): void {
 
   update(time: number, delta: number): void {
     const dtFactor = Math.min(2.5, delta / 16.67);
-    if (
-      this.phase === 'playing' &&
-      this.roundEndsAt > 0 &&
-      Date.now() >= this.roundEndsAt &&
-      !this.roundTransitionPending
-    ) {
-      this.endLocalRound();
-    }
-    if (
-      this.phase === 'playing' &&
-      !this.roundTransitionPending
-    ) {
-      const allBunniesFinished =
-        this.localState.finished &&
-        Array.from(this.remoteBunnies.values()).every(
-          (bunny) => bunny.finished
-        );
 
-      if (allBunniesFinished) {
-        this.endLocalRound();
-      }
-    }
-
-    if (this.isLocalShaman() && this.phase === 'playing' && !this.isTypingInInput() && this.keys) {
+    if (this.phase === 'playing' && !this.localState.finished && !this.isTypingInInput() && this.keys) {
       if (Phaser.Input.Keyboard.JustDown(this.keys.one)) this.setShamanItem('plank');
       if (Phaser.Input.Keyboard.JustDown(this.keys.two)) this.setShamanItem('crate');
       if (Phaser.Input.Keyboard.JustDown(this.keys.three)) this.setShamanItem('mushroom');
@@ -1355,7 +1240,8 @@ private startLocalGame(): void {
 
       const pointer = this.input.activePointer;
       const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      if (this.selectedShamanItem === 'deleter') {
+      const hasRemaining = (this.itemCounts[this.selectedShamanItem] ?? 0) > 0;
+      if (this.selectedShamanItem === 'deleter' || !hasRemaining) {
         this.localGhost?.setAlpha(0);
       } else {
         this.localGhost
@@ -1363,13 +1249,8 @@ private startLocalGame(): void {
           .setRotation(this.shamanAngleRad)
           .setAlpha(0.45);
       }
-
     } else {
       this.localGhost?.setAlpha(0);
-    }
-
-    if (!this.isLocalShaman() && this.phase !== 'playing') {
-      this.remoteGhost?.setAlpha(0);
     }
 
     for (const obj of this.shamanObjects.values()) {
@@ -1393,7 +1274,7 @@ private startLocalGame(): void {
       }
     }
 
-    if (this.localBunny && !this.localState.finished && this.phase === 'playing') {
+    if (this.localBunny && !this.localState.finished && (this.phase === 'playing' || this.phase === 'waiting')) {
       this.updateLocalBunnyMovement(time, dtFactor);
     }
 
@@ -1401,14 +1282,19 @@ private startLocalGame(): void {
       this.checkLocalObjectives();
     }
 
-
+    const inGrace = Date.now() < this.spawnGraceUntil;
     for (const rb of this.remoteBunnies.values()) {
-      rb.x = Phaser.Math.Linear(rb.x, rb.targetX, 0.3);
-      rb.y = Phaser.Math.Linear(rb.y, rb.targetY, 0.3);
+      rb.x = Phaser.Math.Linear(rb.x, rb.targetX, 0.32);
+      rb.y = Phaser.Math.Linear(rb.y, rb.targetY, 0.32);
+      if (rb.matterBody) {
+        this.matter.body.setPosition(rb.matterBody, { x: rb.x, y: rb.y + 2 });
+        rb.matterBody.isSensor = rb.finished || inGrace;
+      }
       this.animateBunnyVisual(rb, rb.facing, rb.animState, time);
     }
   }
 
+  private lastMissingCarrotBannerAt = 0;
 
   private checkLocalObjectives(): void {
     const bunny = this.localBunny;
@@ -1417,77 +1303,38 @@ private startLocalGame(): void {
       return;
     }
 
-    // Collect the golden carrot.
-    if (!this.localState.hasCarrot && this.carrotSprite) {
-      const distanceToCarrot = Phaser.Math.Distance.Between(
-        bunny.x,
-        bunny.y,
-        this.currentMap.carrot.x,
-        this.currentMap.carrot.y
-      );
+    const now = Date.now();
+    const bunnyBounds = new Phaser.Geom.Rectangle(bunny.x - 14, bunny.y - 20, 28, 40);
 
-      if (distanceToCarrot < 38) {
-        this.localState.hasCarrot = true;
-
-        this.carrotSprite.setAlpha(0.28);
-        bunny.carrotSprite.setVisible(true);
-
-        this.sparkleEmitter.emitParticleAt(
-          this.currentMap.carrot.x,
-          this.currentMap.carrot.y,
-          18
-        );
-
-        this.audio?.playCarrot(bunny.x, bunny.y);
-
-        this.stumpHint?.setText('Bring the carrot to the stump! 🥕');
-
-        this.showBanner('Golden Carrot Collected! 🥕');
+    // Collect the golden carrot if the bunny touches anywhere on the carrot sprite.
+    if (!this.localState.hasCarrot && this.carrotSprite && now - this.lastCarrotAttemptAt >= 200) {
+      const carrotBounds = this.carrotSprite.getBounds();
+      if (Phaser.Geom.Intersects.RectangleToRectangle(bunnyBounds, carrotBounds)) {
+        this.lastCarrotAttemptAt = now;
+        this.socket?.send({ type: 'carrot_pickup' });
       }
     }
 
-  // Return to the stump with the carrot.
-  if (this.localState.hasCarrot) {
-    const distanceToStump = Phaser.Math.Distance.Between(
-      bunny.x,
-      bunny.y,
-      this.currentMap.stump.x,
-      this.currentMap.stump.y
-    );
-
-    if (distanceToStump < 55) {
-      // The shaman must wait until every other bunny has entered.
-      if (this.isLocalShaman()) {
-        const otherBunniesStillOutside = Array.from(
-          this.remoteBunnies.values()
-        ).some((otherBunny) => !otherBunny.finished);
-
-        if (otherBunniesStillOutside) {
-              this.stumpHint?.setText('Wait for all other bunnies to enter! 🐰');
-              return;
-            }
-      }
-          if (!this.firstFinisherUsername) {
-            this.firstFinisherUsername = this.localUsername;
+    // Enter the stump nest if the bunny touches anywhere on the stump sprite.
+    if (this.stumpSprite) {
+      const stumpBounds = this.stumpSprite.getBounds();
+      if (Phaser.Geom.Intersects.RectangleToRectangle(bunnyBounds, stumpBounds)) {
+        if (!this.localState.hasCarrot) {
+          this.stumpHint?.setText('Grab the Golden Carrot first! 🥕');
+          if (now - this.lastMissingCarrotBannerAt > 2500) {
+            this.lastMissingCarrotBannerAt = now;
+            this.showBanner('Grab the Golden Carrot first! 🥕');
           }
-          this.localState.finished = true;
+          return;
+        }
 
-          bunny.setVisible(false);
-
-          this.leafEmitter.emitParticleAt(bunny.x, bunny.y, 25);
-          this.sparkleEmitter.emitParticleAt(bunny.x, bunny.y, 20);
-
-          this.audio?.playNestEntry(bunny.x, bunny.y);
-
-          this.showBanner('You made it home! Welcome to the Burrow! 🏡');
-
-          this.uiCallbacks?.onStatsUpdated?.({
-            carrotsCollected: 1,
-            firstPlaces: 1,
-          });
+        if (now - this.lastStumpAttemptAt >= 200) {
+          this.lastStumpAttemptAt = now;
+          this.socket?.send({ type: 'stump_reach' });
+        }
+      }
     }
   }
-}
 
   private updateLocalBunnyMovement(time: number, dtFactor: number): void {
     const bunny = this.localBunny;
@@ -1511,7 +1358,7 @@ private startLocalGame(): void {
     const onLeftWall = !onGround && state.leftWallContacts > 0;
     const onRightWall = !onGround && state.rightWallContacts > 0;
 
-    if (onGround) {
+    if (onGround && time >= state.justJumpedUntil && body.velocity.y >= -0.6) {
       state.coyoteUntil = time + 115;
     }
     if (jumpPressed) {
@@ -1521,8 +1368,18 @@ private startLocalGame(): void {
     let vx = body.velocity.x;
     let vy = body.velocity.y;
     const targetSpeed = 5.4;
+    const inKnockback = time < state.knockbackUntil;
 
-    if (moveLeft) {
+    if (inKnockback) {
+      // Let knockback carry without immediately getting erased by ground movement/friction.
+      if (moveLeft) {
+        state.facing = -1;
+        vx = Phaser.Math.Linear(vx, -targetSpeed, Math.min(1, 0.06 * dtFactor));
+      } else if (moveRight) {
+        state.facing = 1;
+        vx = Phaser.Math.Linear(vx, targetSpeed, Math.min(1, 0.06 * dtFactor));
+      }
+    } else if (moveLeft) {
       state.facing = -1;
       const accel = onIce ? 0.16 : onGround ? 0.95 : 0.55;
       vx = Phaser.Math.Linear(vx, -targetSpeed, Math.min(1, accel * dtFactor));
@@ -1539,11 +1396,12 @@ private startLocalGame(): void {
       if (vy > 2.2) vy = 2.2;
     }
 
-    if (time <= state.jumpBufferUntil) {
+    if (time <= state.jumpBufferUntil && time >= state.justJumpedUntil) {
       if (time <= state.coyoteUntil) {
         vy = -10.4;
         state.jumpBufferUntil = 0;
         state.coyoteUntil = 0;
+        state.justJumpedUntil = time + 150;
         this.audio?.playHop(bunny.x, bunny.y);
         this.dustEmitter.emitParticleAt(bunny.x, bunny.y + 20, 6);
       } else if (onLeftWall || onRightWall) {
@@ -1551,6 +1409,7 @@ private startLocalGame(): void {
         vx = onLeftWall ? 5.8 : -5.8;
         state.facing = onLeftWall ? 1 : -1;
         state.jumpBufferUntil = 0;
+        state.justJumpedUntil = time + 150;
         this.audio?.playHop(bunny.x, bunny.y);
         this.dustEmitter.emitParticleAt(bunny.x + (onLeftWall ? -12 : 12), bunny.y, 6);
       }
@@ -1560,9 +1419,7 @@ private startLocalGame(): void {
 
     if (!typing && Phaser.Input.Keyboard.JustDown(this.keys.f) && time - state.lastBoopAt > 1400) {
       state.lastBoopAt = time;
-
-      this.audio?.playBoop(bunny.x, bunny.y);
-      this.sparkleEmitter.emitParticleAt(bunny.x, bunny.y, 8);
+      this.socket?.send({ type: 'boop' });
     }
 
     if (!onGround) {
@@ -1575,7 +1432,9 @@ private startLocalGame(): void {
 
     this.animateBunnyVisual(bunny, state.facing, state.anim, time);
 
-    if (bunny.y > WORLD_HEIGHT + 70) {
+    if (bunny.y > WORLD_HEIGHT + 70 && time - this.lastRespawnSentAt > 400) {
+      this.lastRespawnSentAt = time;
+      this.socket?.send({ type: 'respawn_request' });
       this.matter.body.setPosition(body, {
         x: this.currentMap?.spawn.x || 160,
         y: this.currentMap?.spawn.y || 540,
@@ -1583,6 +1442,18 @@ private startLocalGame(): void {
       this.matter.body.setVelocity(body, { x: 0, y: 0 });
     }
 
+    if (time - state.lastStateSentAt >= 40) {
+      state.lastStateSentAt = time;
+      this.socket?.send({
+        type: 'state',
+        x: bunny.x,
+        y: bunny.y,
+        vx: body.velocity.x,
+        vy: body.velocity.y,
+        facing: state.facing,
+        anim: state.anim,
+      });
+    }
   }
 
   private animateBunnyVisual(container: BunnyVisual, facing: 1 | -1, anim: AnimState, time: number): void {
