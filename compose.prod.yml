@@ -1,6 +1,7 @@
 services:
   nginx:
     image: nginx:1.27
+    restart: unless-stopped   # if the site crashes, bring it back up 
     ports:
       - "80:80"
       - "443:443"
@@ -12,6 +13,7 @@ services:
 
   app:
     build: ./app
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgres://game:${POSTGRES_PASSWORD}@db:5432/gamedb?sslmode=disable
     depends_on:
@@ -19,6 +21,7 @@ services:
 
   db:
     image: postgres:16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: game
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
