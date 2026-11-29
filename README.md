@@ -4,15 +4,37 @@
 
 **Live deployment:** https://bunnyburrowgame.fun
 
+The app runs with Docker Compose, locally on port 8080 and on our DigitalOcean server with HTTPS.
+
+| Container | What it does |
+| --- | --- |
+| `nginx` | Reverse proxy and the only public entry point; forwards pages (`/`) and WebSockets (`/ws`) to the app |
+| `app` | Go `net/http` server; serves the game and runs the real-time game server (frontend is built with Node inside the Docker build) |
+| `db` | PostgreSQL 16, in its own container with a named volume |
+
 ### Running locally
-`docker compose up --build`
-Then open `http://localhost:8080`
+```bash
+docker compose up --build
+```
+Then open http://localhost:8080. Only Docker is needed; the first build takes a few minutes. Stop with `docker compose down`.
 
 ### Deployment (server only)
-- `compose.prod.yml` and `nginx/nginx.prod.conf` are used on the deployed server.
-- Requires a Let's Encrypt certificate in `/etc/letsencrypt` (via Certbot) and a `.env` file with `POSTGRES_PASSWORD`.
-- Start with: `docker compose -f compose.prod.yml up -d --build`
+- The domain `bunnyburrowgame.fun` points to the DigitalOcean droplet with a DNS A record.
+- The server uses `compose.prod.yml` and `nginx/nginx.prod.conf`: nginx listens on ports 80 and 443, and HTTP requests redirect (301) to the same path on HTTPS.
+- The certificate comes from Let's Encrypt via Certbot (`certbot certonly --standalone -d bunnyburrowgame.fun`) and stays in `/etc/letsencrypt` on the server.
+- The database password is in a `.env` file on the server (`POSTGRES_PASSWORD`).
+- Start or update after new commits:
+  ```bash
+  git pull
+  docker compose -f compose.prod.yml up -d --build
+  ```
+- Containers restart automatically (`restart: unless-stopped`) after a crash or reboot.
 
+### Security
+- The database has no published port, so it is not reachable from the internet.
+- The certificate private key and `.env` are never committed (`.gitignore` covers `.env` and `*.pem`).
+- The server firewall only allows ports 22, 80, and 443.
+- Every response includes `X-Content-Type-Options: nosniff`.
 ---
 
 ## Objective 3 – WebSockets (Real-Time Multiplayer)
