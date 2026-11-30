@@ -1,1 +1,9 @@
 node_modules/
+# Secrets
+.env
+.env.*
+*.pem
+cookies.txt
+
+# IDE
+.idea/

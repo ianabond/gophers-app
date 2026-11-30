@@ -178,13 +178,15 @@ func (c *Client) writePump() {
 	}
 }
 
-// ServeWS upgrades an HTTP(S) request to a WS/WSS connection and puts the guest into a room.
-func ServeWS(joiner RoomJoiner, w http.ResponseWriter, r *http.Request) {
-	// TODO (Objective 2): Verify JWT from the WebSocket handshake request here
-	// and use the verified username instead of the guest query parameter.
-	username := r.URL.Query().Get("username")
-	furColor := r.URL.Query().Get("furColor")
-
+// ServeWS upgrades an HTTP(S) request to a WS/WSS connection
+// and puts the authenticated user into a room.
+func ServeWS(
+	joiner RoomJoiner,
+	w http.ResponseWriter,
+	r *http.Request,
+	username string,
+	furColor string,
+) {
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("websocket upgrade failed: %v", err)
@@ -192,6 +194,11 @@ func ServeWS(joiner RoomJoiner, w http.ResponseWriter, r *http.Request) {
 	}
 
 	client := newClient(conn)
+
+	// Use the identity obtained from the verified JWT.
+	client.Username = username
+	client.FurColor = furColor
+
 	go client.writePump()
 
 	room, err := joiner.JoinGuest(client, username, furColor)

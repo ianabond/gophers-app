@@ -1,3 +1,4 @@
+
 services:
   nginx:
     image: nginx:1.27
@@ -7,13 +8,27 @@ services:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - app
+      - auth
 
   app:
     build: ./app
     environment:
       DATABASE_URL: postgres://game:gamepass@db:5432/gamedb?sslmode=disable
+    volumes:
+      - ./keys/public.pem:/keys/public.pem:ro
     depends_on:
       - db
+
+  auth:
+    build: ./auth
+    environment:
+      DATABASE_URL: postgres://game:gamepass@db:5432/gamedb?sslmode=disable
+      COOKIE_SECURE: "false"
+    volumes:
+      - ./keys/private.pem:/keys/private.pem:ro
+    depends_on:
+      db:
+        condition: service_healthy
 
   db:
     image: postgres:16
@@ -23,6 +38,11 @@ services:
       POSTGRES_DB: gamedb
     volumes:
       - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U game -d gamedb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
   dbdata:

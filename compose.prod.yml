@@ -1,7 +1,8 @@
+
 services:
   nginx:
     image: nginx:1.27
-    restart: unless-stopped   # if the site crashes, bring it back up 
+    restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
@@ -10,14 +11,32 @@ services:
       - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
       - app
+      - auth
 
   app:
     build: ./app
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://game:${POSTGRES_PASSWORD}@db:5432/gamedb?sslmode=disable
+    volumes:
+      - ./keys/public.pem:/keys/public.pem:ro
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+
+  auth:
+    build: ./auth
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://game:${POSTGRES_PASSWORD}@db:5432/gamedb?sslmode=disable
+      COOKIE_SECURE: "true"
+      APP_ORIGIN: "https://bunnyburrowgame.fun"
+      PRIVATE_KEY_PATH: "/keys/private.pem"
+    volumes:
+      - ./keys/private.pem:/keys/private.pem:ro
+    depends_on:
+      db:
+        condition: service_healthy
 
   db:
     image: postgres:16
@@ -28,6 +47,11 @@ services:
       POSTGRES_DB: gamedb
     volumes:
       - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U game -d gamedb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
   dbdata:
