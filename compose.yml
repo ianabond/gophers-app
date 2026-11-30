@@ -28,7 +28,7 @@ services:
       DATABASE_URL: postgres://game:gamepass@db:5432/gamedb?sslmode=disable
       COOKIE_SECURE: "false"
     volumes:
-     - auth_keys:/keys
+      - auth_keys:/keys
       - public_key:/public
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8081/health"]
