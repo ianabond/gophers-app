@@ -2,6 +2,7 @@ package network
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -18,6 +19,9 @@ const (
 	pongWait       = 60 * time.Second
 	pingPeriod     = 45 * time.Second
 	maxMessageSize = 4096
+)
+const (
+	CloseCodeDuplicateSession = 4001
 )
 
 // RoomHandle is implemented by a room to receive player messages and disconnects.
@@ -36,9 +40,11 @@ func extractHostname(hostPort string) string {
 	if hostPort == "" {
 		return ""
 	}
+
 	if host, _, err := net.SplitHostPort(hostPort); err == nil {
 		return strings.Trim(host, "[]")
 	}
+
 	return strings.Trim(hostPort, "[]")
 }
 
@@ -50,22 +56,33 @@ var upgrader = websocket.Upgrader{
 		if origin == "" {
 			return true
 		}
+
 		u, err := url.Parse(origin)
 		if err != nil {
 			log.Printf("websocket rejected invalid origin %q: %v", origin, err)
 			return false
 		}
+
 		originHost := extractHostname(u.Host)
+
 		if originHost == "localhost" || originHost == "127.0.0.1" || originHost == "::1" {
 			return true
 		}
+
 		reqHost := extractHostname(r.Host)
 		fwdHost := extractHostname(r.Header.Get("X-Forwarded-Host"))
+
 		if (reqHost != "" && strings.EqualFold(originHost, reqHost)) ||
 			(fwdHost != "" && strings.EqualFold(originHost, fwdHost)) {
 			return true
 		}
-		log.Printf("websocket rejected origin=%q (host=%q, x-forwarded-host=%q)", origin, r.Host, r.Header.Get("X-Forwarded-Host"))
+
+		log.Printf(
+			"websocket rejected origin=%q (host=%q, x-forwarded-host=%q)",
+			origin,
+			r.Host,
+			r.Header.Get("X-Forwarded-Host"),
+		)
 		return false
 	},
 }
@@ -73,6 +90,7 @@ var upgrader = websocket.Upgrader{
 // Client represents a single connected WebSocket player.
 type Client struct {
 	Conn     *websocket.Conn
+	UserID   int64
 	Username string
 	FurColor string
 
@@ -92,9 +110,11 @@ func newClient(conn *websocket.Conn) *Client {
 func (c *Client) SendBytes(data []byte) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	if c.closed {
 		return
 	}
+
 	select {
 	case c.send <- data:
 	default:
@@ -110,6 +130,7 @@ func (c *Client) SendJSON(v any) {
 	if err != nil {
 		return
 	}
+
 	c.SendBytes(data)
 }
 
@@ -117,6 +138,7 @@ func (c *Client) SendJSON(v any) {
 func (c *Client) CloseSend() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	if !c.closed {
 		c.closed = true
 		close(c.send)
@@ -131,6 +153,7 @@ func (c *Client) readPump(room RoomHandle) {
 
 	c.Conn.SetReadLimit(maxMessageSize)
 	_ = c.Conn.SetReadDeadline(time.Now().Add(pongWait))
+
 	c.Conn.SetPongHandler(func(string) error {
 		return c.Conn.SetReadDeadline(time.Now().Add(pongWait))
 	})
@@ -138,21 +161,29 @@ func (c *Client) readPump(room RoomHandle) {
 	for {
 		_, payload, err := c.Conn.ReadMessage()
 		if err != nil {
-			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseNormalClosure, websocket.CloseNoStatusReceived) {
+			if websocket.IsUnexpectedCloseError(
+				err,
+				websocket.CloseGoingAway,
+				websocket.CloseNormalClosure,
+				websocket.CloseNoStatusReceived,
+			) {
 				log.Printf("websocket read error (%s): %v", c.Username, err)
 			}
 			break
 		}
+
 		var msg ClientMessage
 		if err := json.Unmarshal(payload, &msg); err != nil {
 			continue
 		}
+
 		room.HandleClientMessage(c, msg)
 	}
 }
 
 func (c *Client) writePump() {
 	ticker := time.NewTicker(pingPeriod)
+
 	defer func() {
 		ticker.Stop()
 		_ = c.Conn.Close()
@@ -162,15 +193,19 @@ func (c *Client) writePump() {
 		select {
 		case data, ok := <-c.send:
 			_ = c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
+
 			if !ok {
 				_ = c.Conn.WriteMessage(websocket.CloseMessage, []byte{})
 				return
 			}
+
 			if err := c.Conn.WriteMessage(websocket.TextMessage, data); err != nil {
 				return
 			}
+
 		case <-ticker.C:
 			_ = c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
+
 			if err := c.Conn.WriteMessage(websocket.PingMessage, nil); err != nil {
 				return
 			}
@@ -178,12 +213,11 @@ func (c *Client) writePump() {
 	}
 }
 
-// ServeWS upgrades an HTTP(S) request to a WS/WSS connection
-// and puts the authenticated user into a room.
 func ServeWS(
 	joiner RoomJoiner,
 	w http.ResponseWriter,
 	r *http.Request,
+	userID int64,
 	username string,
 	furColor string,
 ) {
@@ -195,19 +229,45 @@ func ServeWS(
 
 	client := newClient(conn)
 
-	// Use the identity obtained from the verified JWT.
+	// Identity comes from the verified JWT, never from client-supplied data.
+	client.UserID = userID
 	client.Username = username
 	client.FurColor = furColor
 
-	go client.writePump()
-
 	room, err := joiner.JoinGuest(client, username, furColor)
 	if err != nil {
-		log.Printf("room join failed: %v", err)
-		client.CloseSend()
+		log.Printf("room join failed for user %d: %v", userID, err)
+
+		// Tell the frontend why this connection was rejected.
+		if err.Error() == fmt.Sprintf(
+			"user %d already has an active game connection",
+			userID,
+		) {
+			closeMessage := websocket.FormatCloseMessage(
+				CloseCodeDuplicateSession,
+				"account_already_active",
+			)
+
+			_ = conn.WriteControl(
+				websocket.CloseMessage,
+				closeMessage,
+				time.Now().Add(writeWait),
+			)
+		} else {
+			_ = conn.WriteControl(
+				websocket.CloseMessage,
+				websocket.FormatCloseMessage(
+					websocket.CloseInternalServerErr,
+					"room_join_failed",
+				),
+				time.Now().Add(writeWait),
+			)
+		}
+
 		_ = conn.Close()
 		return
 	}
 
+	go client.writePump()
 	client.readPump(room)
 }

@@ -1,16 +1,26 @@
+
 import type { ClientMessage, ServerMessage } from '../types/game';
 
-export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
+export type ConnectionStatus =
+    | 'connecting'
+    | 'connected'
+    | 'disconnected'
+    | 'duplicate-session';
+
+// Special close code sent by the backend when this account is already playing.
+export const DUPLICATE_SESSION_CLOSE_CODE = 4001;
 
 /**
  * Builds the WebSocket URL using wss:// on HTTPS pages and ws:// on HTTP pages.
  */
 export function buildWebSocketUrl(username: string, furColor: string): string {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+
   const params = new URLSearchParams({
     username,
     furColor,
   });
+
   return `${protocol}//${window.location.host}/ws?${params.toString()}`;
 }
 
@@ -24,6 +34,7 @@ export class GameSocket {
   private username: string;
   private furColor: string;
   private closedByClient = false;
+  private duplicateSession = false;
 
   constructor(options: {
     username: string;
@@ -38,11 +49,16 @@ export class GameSocket {
   }
 
   connect(): void {
-    if (this.ws) return;
+    // Do not reconnect if the server rejected this account as already active.
+    if (this.ws || this.duplicateSession) return;
+
     this.closedByClient = false;
     this.onStatusChange?.('connecting');
 
-    const ws = new WebSocket(buildWebSocketUrl(this.username, this.furColor));
+    const ws = new WebSocket(
+        buildWebSocketUrl(this.username, this.furColor)
+    );
+
     this.ws = ws;
 
     ws.onopen = () => {
@@ -60,15 +76,23 @@ export class GameSocket {
 
     ws.onclose = (event) => {
       this.ws = null;
-      if (!this.closedByClient) {
-        console.warn('[ws] closed unexpectedly', {
-          url: ws.url,
-          code: event.code,
-          reason: event.reason,
-          wasClean: event.wasClean,
-        });
-        this.onStatusChange?.('disconnected');
+
+      if (this.closedByClient) return;
+
+      console.warn('[ws] closed unexpectedly', {
+        url: ws.url,
+        code: event.code,
+        reason: event.reason,
+        wasClean: event.wasClean,
+      });
+
+      if (event.code === DUPLICATE_SESSION_CLOSE_CODE) {
+        this.duplicateSession = true;
+        this.onStatusChange?.('duplicate-session');
+        return;
       }
+
+      this.onStatusChange?.('disconnected');
     };
 
     ws.onerror = (event) => {
@@ -78,11 +102,13 @@ export class GameSocket {
 
   send(msg: ClientMessage): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+
     this.ws.send(JSON.stringify(msg));
   }
 
   close(): void {
     this.closedByClient = true;
+
     if (this.ws) {
       this.ws.close();
       this.ws = null;

@@ -61,15 +61,11 @@ export function App() {
           credentials: 'include',
         });
 
-        if (!res.ok) {
-          return;
-        }
+        if (!res.ok) return;
 
         const data = (await res.json()) as { user?: User };
 
-        if (!data.user || cancelled) {
-          return;
-        }
+        if (!data.user || cancelled) return;
 
         setUsername(data.user.username);
         setDisplayUsername(data.user.username);
@@ -121,7 +117,6 @@ export function App() {
         return;
       }
 
-      // Unmounting PhaserCanvas closes the current game connection.
       setPlaying(false);
       setUsername('');
       setDisplayUsername('');
@@ -254,6 +249,8 @@ export function App() {
     );
   }
 
+  const duplicateSession = connectionStatus === 'duplicate-session';
+
   return (
       <main className="game-screen">
         <header className="game-header">
@@ -283,7 +280,9 @@ export function App() {
           </span>
 
             {connectionStatus !== 'connected' && (
-                <span>🔌 {connectionStatus}</span>
+                <span>
+              🔌 {duplicateSession ? 'Already playing elsewhere' : connectionStatus}
+            </span>
             )}
           </div>
 
@@ -317,7 +316,7 @@ export function App() {
               onSceneReady={handleSceneReady}
           />
 
-          {phase === 'playing' && (
+          {phase === 'playing' && !duplicateSession && (
               <ShamanBar
                   selectedItem={selectedItem}
                   itemCounts={itemCounts}
@@ -329,6 +328,55 @@ export function App() {
                       sceneRef.current?.rotateShamanItem(deg)
                   }
               />
+          )}
+
+          {duplicateSession && (
+              <div
+                  role="alertdialog"
+                  aria-modal="true"
+                  aria-labelledby="duplicate-session-title"
+                  aria-describedby="duplicate-session-description"
+                  className="duplicate-session-overlay"
+              >
+                <div className="duplicate-session-card">
+                  <div className="duplicate-session-bunny" aria-hidden="true">
+                    🐰
+                  </div>
+
+                  <div className="duplicate-session-eyebrow">
+                    A LITTLE BURROW MIX-UP
+                  </div>
+
+                  <h2 id="duplicate-session-title">
+                    Your burrow is already occupied!
+                  </h2>
+
+                  <p id="duplicate-session-description">
+                    Your bunny is exploring in another tab. Only one adventure
+                    can be active per account at a time.
+                  </p>
+
+                  <div className="duplicate-session-tip">
+                    <span aria-hidden="true">🌿</span>
+                    <span>
+                  Close the other Bunny Burrow tab to continue your adventure
+                  here.
+                </span>
+                  </div>
+
+                  <button
+                      type="button"
+                      className="duplicate-session-refresh"
+                      onClick={() => window.location.reload()}
+                  >
+                    I've closed the other tab — try again
+                  </button>
+
+                  <div className="duplicate-session-footnote">
+                    Your account is safe. Your next hop is just one tab away.
+                  </div>
+                </div>
+              </div>
           )}
         </section>
 
