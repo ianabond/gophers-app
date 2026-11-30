@@ -31,7 +31,7 @@ services:
       - auth_keys:/keys
       - public_key:/public
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8081/health"]
+      test: [ "CMD", "wget", "-qO-", "http://localhost:8081/health" ]
       interval: 5s
       timeout: 3s
       retries: 10

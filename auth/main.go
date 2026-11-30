@@ -1,9 +1,12 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
 	"database/sql"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io"
 	"log"
@@ -53,9 +56,11 @@ type TokenClaims struct {
 }
 
 var (
-	db          *sql.DB
-	privateKey  *rsa.PrivateKey
-	usernameRE  = regexp.MustCompile(`^[A-Za-z0-9_]{3,20}$`)
+	db         *sql.DB
+	privateKey *rsa.PrivateKey
+
+	usernameRE = regexp.MustCompile(`^[A-Za-z0-9_]{3,20}$`)
+
 	validColors = map[string]bool{
 		"#f8efe4": true,
 		"#e8cbb1": true,
@@ -67,6 +72,56 @@ var (
 		"#f5dfa6": true,
 	}
 )
+
+// loadOrCreateKeys loads the RSA private key from privatePath.
+// If it does not exist, it generates a new RSA key pair.
+// It always writes the public key to publicPath so the app can verify JWTs.
+func loadOrCreateKeys(privatePath, publicPath string) (*rsa.PrivateKey, error) {
+	var key *rsa.PrivateKey
+
+	keyBytes, err := os.ReadFile(privatePath)
+
+	if err == nil {
+		key, err = jwt.ParseRSAPrivateKeyFromPEM(keyBytes)
+		if err != nil {
+			return nil, err
+		}
+	} else if os.IsNotExist(err) {
+		key, err = rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			return nil, err
+		}
+
+		privPEM := pem.EncodeToMemory(&pem.Block{
+			Type:  "RSA PRIVATE KEY",
+			Bytes: x509.MarshalPKCS1PrivateKey(key),
+		})
+
+		if err := os.WriteFile(privatePath, privPEM, 0600); err != nil {
+			return nil, err
+		}
+
+		log.Println("generated new RSA key pair")
+	} else {
+		return nil, err
+	}
+
+	pubDER, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+
+	pubPEM := pem.EncodeToMemory(&pem.Block{
+		Type:  "PUBLIC KEY",
+		Bytes: pubDER,
+	})
+
+	if err := os.WriteFile(publicPath, pubPEM, 0644); err != nil {
+		return nil, err
+	}
+
+	return key, nil
+}
 
 func main() {
 	var err error
@@ -99,21 +154,18 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// Load the private RSA key used to sign JWTs.
-	keyBytes, err := os.ReadFile("/keys/private.pem")
+	// Load the RSA key pair, or create it on first start.
+	privateKey, err = loadOrCreateKeys("/keys/private.pem", "/public/public.pem")
 	if err != nil {
-		log.Fatal("could not read private key: ", err)
-	}
-
-	privateKey, err = jwt.ParseRSAPrivateKeyFromPEM(keyBytes)
-	if err != nil {
-		log.Fatal("could not parse private key: ", err)
+		log.Fatal("could not load or create keys: ", err)
 	}
 
 	mux := http.NewServeMux()
+
 	mux.HandleFunc("POST /register", registerHandler)
 	mux.HandleFunc("POST /login", loginHandler)
 	mux.HandleFunc("POST /logout", logoutHandler)
+
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("OK"))
@@ -162,6 +214,7 @@ func validCredentials(c Credentials) bool {
 
 func registerHandler(w http.ResponseWriter, r *http.Request) {
 	var c Credentials
+
 	if !decodeJSON(w, r, &c) {
 		return
 	}
@@ -185,6 +238,7 @@ func registerHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var user User
+
 	err = db.QueryRow(`
 		INSERT INTO users (username, password_hash, fur_color)
 		VALUES ($1, $2, $3)
@@ -224,6 +278,7 @@ func registerHandler(w http.ResponseWriter, r *http.Request) {
 
 func loginHandler(w http.ResponseWriter, r *http.Request) {
 	var c Credentials
+
 	if !decodeJSON(w, r, &c) {
 		return
 	}
