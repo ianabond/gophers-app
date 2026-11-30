@@ -33,6 +33,11 @@ type clientAction struct {
 	msg    network.ClientMessage
 }
 
+type userCheckRequest struct {
+	userID int64
+	reply  chan bool
+}
+
 // Room runs a single multiplayer game room inside its own goroutine.
 type Room struct {
 	ID   string
@@ -56,11 +61,12 @@ type Room struct {
 	finishedCount   int
 	pairCollisions  map[string]time.Time
 
-	joinCh  chan joinRequest
-	leaveCh chan *network.Client
-	msgCh   chan clientAction
-	done    chan struct{}
-	onEmpty func(roomID string)
+	joinCh      chan joinRequest
+	leaveCh     chan *network.Client
+	msgCh       chan clientAction
+	userCheckCh chan userCheckRequest
+	done        chan struct{}
+	onEmpty     func(roomID string)
 }
 
 // NewRoom creates a new room ready to be started with `go room.Run()`.
@@ -75,6 +81,7 @@ func NewRoom(id, name string, onEmpty func(roomID string)) *Room {
 		joinCh:          make(chan joinRequest),
 		leaveCh:         make(chan *network.Client, 16),
 		msgCh:           make(chan clientAction, 256),
+		userCheckCh:     make(chan userCheckRequest),
 		done:            make(chan struct{}),
 		onEmpty:         onEmpty,
 	}
@@ -92,6 +99,28 @@ func (r *Room) TryJoin(c *network.Client, username, furColor string) bool {
 	select {
 	case accepted := <-reply:
 		return accepted
+	case <-r.done:
+		return false
+	}
+}
+
+// HasUser checks whether this room already contains a connection
+// belonging to the specified account.
+func (r *Room) HasUser(userID int64) bool {
+	reply := make(chan bool, 1)
+
+	select {
+	case r.userCheckCh <- userCheckRequest{
+		userID: userID,
+		reply:  reply,
+	}:
+	case <-r.done:
+		return false
+	}
+
+	select {
+	case exists := <-reply:
+		return exists
 	case <-r.done:
 		return false
 	}
@@ -121,14 +150,33 @@ func (r *Room) Run() {
 	for {
 		select {
 		case req := <-r.joinCh:
-			req.reply <- r.addClient(req.client, req.username, req.furColor, time.Now())
+			req.reply <- r.addClient(
+				req.client,
+				req.username,
+				req.furColor,
+				time.Now(),
+			)
+
+		case req := <-r.userCheckCh:
+			exists := false
+
+			for c := range r.clients {
+				if c.UserID == req.userID {
+					exists = true
+					break
+				}
+			}
+
+			req.reply <- exists
 
 		case c := <-r.leaveCh:
 			if empty := r.removeClient(c); empty {
 				close(r.done)
+
 				if r.onEmpty != nil {
 					go r.onEmpty(r.ID)
 				}
+
 				return
 			}
 

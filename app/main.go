@@ -35,7 +35,6 @@ func main() {
 	})
 
 	// Return the currently authenticated user's information.
-	// Return the currently authenticated user's information.
 	mux.HandleFunc("GET /me", func(w http.ResponseWriter, r *http.Request) {
 		claims, err := authverify.VerifyRequest(r, publicKey)
 		if err != nil {
@@ -47,7 +46,6 @@ func main() {
 			return
 		}
 
-		// Convert the JWT subject (string) into a numeric user ID.
 		userID, err := strconv.ParseInt(claims.Subject, 10, 64)
 		if err != nil || userID <= 0 {
 			http.Error(w, "Invalid user ID", http.StatusUnauthorized)
@@ -75,10 +73,17 @@ func main() {
 			return
 		}
 
+		userID, err := strconv.ParseInt(claims.Subject, 10, 64)
+		if err != nil || userID <= 0 {
+			http.Error(w, "Invalid user ID", http.StatusUnauthorized)
+			return
+		}
+
 		network.ServeWS(
 			roomManager,
 			w,
 			r,
+			userID,
 			claims.Username,
 			claims.FurColor,
 		)
