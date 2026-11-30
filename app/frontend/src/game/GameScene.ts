@@ -1109,32 +1109,38 @@ init(data: GameSceneInitData): void {
     }
   }
 
-  private onBunnyNested(msg: Extract<ServerMessage, { type: 'bunny_nested' }>): void {
-    this.leafEmitter.emitParticleAt(msg.x, msg.y - 20, 18);
-    this.sparkleEmitter.emitParticleAt(msg.x, msg.y - 20, 14);
-    this.audio?.playNestEntry(msg.x, msg.y);
+private onBunnyNested(msg: Extract<ServerMessage, { type: 'bunny_nested' }>): void {
+  this.leafEmitter.emitParticleAt(msg.x, msg.y - 20, 18);
+  this.sparkleEmitter.emitParticleAt(msg.x, msg.y - 20, 14);
+  this.audio?.playNestEntry(msg.x, msg.y);
 
-    if (msg.username === this.selfUsername) {
-      this.localState.finished = true;
-      this.localBunny?.setVisible(false);
-      this.stumpHint?.setText('Stump Nest');
-      this.showBanner(`Placed #${msg.place} in the Stump Nest! 🥕`);
-      this.uiCallbacks?.onStatsUpdated?.({
-        carrotsCollected: msg.carrotsCollected,
-        firstPlaces: msg.firstPlaces,
-      });
-    } else {
-      const rb = this.remoteBunnies.get(msg.username);
-      if (rb) {
-        rb.finished = true;
-        rb.setVisible(false);
-        if (rb.matterBody) {
-          rb.matterBody.isSensor = true;
-        }
+  if (msg.place === 1) {
+    this.showBanner(`${msg.username} has made it to the nest first!`);
+  } else if (msg.username === this.selfUsername) {
+    this.showBanner(`Placed #${msg.place} in the Stump Nest! 🥕`);
+  }
+
+  if (msg.username === this.selfUsername) {
+    this.localState.finished = true;
+    this.localBunny?.setVisible(false);
+    this.stumpHint?.setText('Stump Nest');
+    this.uiCallbacks?.onStatsUpdated?.({
+      carrotsCollected: msg.carrotsCollected,
+      firstPlaces: msg.firstPlaces,
+    });
+  } else {
+    const rb = this.remoteBunnies.get(msg.username);
+    if (rb) {
+      rb.finished = true;
+      rb.setVisible(false);
+      if (rb.matterBody) {
+        rb.matterBody.isSensor = true;
       }
     }
-    this.uiCallbacks?.onSystemChat?.(`${msg.username} burrowed into the stump (#${msg.place})!`);
   }
+
+  this.uiCallbacks?.onSystemChat?.(`${msg.username} burrowed into the stump (#${msg.place})!`);
+}
 
   private onLocalRespawn(msg: Extract<ServerMessage, { type: 'respawn' }>): void {
     if (!this.localBunny?.matterBody) return;
