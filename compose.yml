@@ -15,9 +15,12 @@ services:
     environment:
       DATABASE_URL: postgres://game:gamepass@db:5432/gamedb?sslmode=disable
     volumes:
-      - ./keys/public.pem:/keys/public.pem:ro
+      - public_key:/keys:ro
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
 
   auth:
     build: ./auth
@@ -25,7 +28,13 @@ services:
       DATABASE_URL: postgres://game:gamepass@db:5432/gamedb?sslmode=disable
       COOKIE_SECURE: "false"
     volumes:
-      - ./keys/private.pem:/keys/private.pem:ro
+      - auth_keys:/keys
+      - public_key:/public
+    healthcheck:
+      test: [ "CMD", "wget", "-qO-", "http://localhost:8081/health" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     depends_on:
       db:
         condition: service_healthy
@@ -46,3 +55,5 @@ services:
 
 volumes:
   dbdata:
+  auth_keys:
+  public_key:
