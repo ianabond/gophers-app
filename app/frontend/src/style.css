@@ -11,9 +11,14 @@ body {
   color: #365b3b;
 }
 
-button, input {
+button,
+input {
   font: inherit;
 }
+
+/* =========================
+   LANDING / AUTHENTICATION
+   ========================= */
 
 .home {
   min-height: 100vh;
@@ -122,6 +127,54 @@ h1 span {
   outline: none;
 }
 
+.create-card input:focus {
+  border-color: #83a96c;
+  box-shadow: 0 0 0 3px #83a96c25;
+}
+
+.auth-modes {
+  display: flex;
+  gap: 8px;
+  padding: 5px;
+  margin: 15px 0 20px;
+  background: #edf2e7;
+  border-radius: 12px;
+}
+
+.auth-modes button {
+  flex: 1;
+  padding: 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #71866c;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.auth-modes button.mode-active {
+  background: white;
+  color: #365b3b;
+  box-shadow: 0 2px 8px #365b3b18;
+}
+
+.card-description {
+  color: #71866c;
+  font-size: 14px;
+  margin-bottom: 15px;
+}
+
+.color-picker {
+  margin-top: 20px;
+}
+
+.color-picker-label {
+  display: block;
+  font-weight: 800;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
 .colors {
   display: flex;
   flex-wrap: wrap;
@@ -161,6 +214,23 @@ h1 span {
   cursor: not-allowed;
 }
 
+.play:focus-visible,
+.auth-modes button:focus-visible,
+.colors button:focus-visible {
+  outline: 3px solid #83a96c;
+  outline-offset: 3px;
+}
+
+.auth-error {
+  padding: 11px;
+  margin-top: 15px;
+  border-radius: 9px;
+  background: #fbe5df;
+  color: #a33e32;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .footer-note {
   text-align: center;
   color: #9a9d88;
@@ -176,38 +246,27 @@ h1 span {
   border-top: 1px solid #b9cfad;
 }
 
-@media (max-width: 800px) {
-  .hero {
-    grid-template-columns: 1fr;
-  }
-
-  .intro {
-    text-align: center;
-  }
-
-  .description {
-    margin-left: auto;
-    margin-right: auto;
-  }
-
-  .preview {
-    justify-content: center;
-  }
-
-  .create-card {
-    max-width: 450px;
-    width: 100%;
-    margin: auto;
-  }
-
-  .features {
-    flex-direction: column;
-    align-items: center;
-    gap: 20px;
-  }
+.loading-message {
+  min-height: 65vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
 }
 
-/* Single-player game screen */
+.loading-message h2 {
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.loading-message p {
+  color: #71866c;
+}
+
+/* =========================
+   GAME SCREEN
+   ========================= */
 
 .game-screen {
   min-height: 100vh;
@@ -237,6 +296,14 @@ h1 span {
 .game-brand {
   font-size: 21px;
   font-weight: 900;
+  text-decoration: none;
+  color: inherit;
+}
+
+.game-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .game-hud {
@@ -263,14 +330,29 @@ h1 span {
   margin-right: 6px;
 }
 
-.game-audio {
+.game-audio,
+.game-logout {
   background: #507b51;
-  border: none;
+  border: 1px solid #72916c;
   color: white;
   border-radius: 10px;
   padding: 9px 13px;
   cursor: pointer;
+  font-weight: 800;
+}
+
+.game-audio {
   font-size: 18px;
+}
+
+.game-audio:hover,
+.game-logout:hover:not(:disabled) {
+  background: #638d61;
+}
+
+.game-logout:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .stage-wrap {
@@ -317,6 +399,10 @@ h1 span {
   color: white;
   font-weight: 800;
 }
+
+/* =========================
+   SHAMAN TOOLBAR
+   ========================= */
 
 .game-screen .shaman-bar {
   position: relative;
@@ -366,6 +452,41 @@ h1 span {
   margin-top: 10px;
 }
 
+/* =========================
+   RESPONSIVE DESIGN
+   ========================= */
+
+@media (max-width: 800px) {
+  .hero {
+    grid-template-columns: 1fr;
+  }
+
+  .intro {
+    text-align: center;
+  }
+
+  .description {
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .preview {
+    justify-content: center;
+  }
+
+  .create-card {
+    max-width: 450px;
+    width: 100%;
+    margin: auto;
+  }
+
+  .features {
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+}
+
 @media (max-width: 700px) {
   .game-screen {
     padding: 8px;
@@ -379,8 +500,8 @@ h1 span {
     gap: 10px;
     font-size: 11px;
   }
-}
-.logo, .game-brand {
-  text-decoration: none;
-  color: inherit;
+
+  .game-container {
+    border-width: 3px;
+  }
 }

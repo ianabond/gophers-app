@@ -1,28 +1,21 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AuthModal } from './components/AuthModal';
 import { PhaserCanvas } from './components/PhaserCanvas';
 import { ShamanBar } from './components/ShamanBar';
 import { SpatialAudioEngine } from './game/audio';
 import type { GameScene, GameUiCallbacks } from './game/GameScene';
 import type { ConnectionStatus } from './network/socket';
-import type { ItemCounts, ShamanItemType } from './types/game';
-
-const COLORS = [
-  '#f8efe4',
-  '#e8cbb1',
-  '#d6d2d2',
-  '#5b514d',
-  '#f7d6e0',
-  '#d8e8d4',
-  '#d6e5f3',
-  '#f5dfa6',
-];
+import type { ItemCounts, ShamanItemType, User } from './types/game';
 
 export function App() {
   const [username, setUsername] = useState('');
   const [displayUsername, setDisplayUsername] = useState('');
-  const [furColor, setFurColor] = useState(COLORS[0]);
+  const [furColor, setFurColor] = useState('#f8efe4');
+
   const [playing, setPlaying] = useState(false);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const [mapName, setMapName] = useState('Connecting...');
   const [phase, setPhase] = useState<'waiting' | 'playing' | 'intermission'>('waiting');
@@ -30,10 +23,13 @@ export function App() {
   const [roomName, setRoomName] = useState('Joining room...');
   const [roomPlayers, setRoomPlayers] = useState(0);
   const [maxPlayers, setMaxPlayers] = useState(8);
+
   const [connectionStatus, setConnectionStatus] =
-    useState<ConnectionStatus>('connecting');
+      useState<ConnectionStatus>('connecting');
+
   const [selectedItem, setSelectedItem] =
-    useState<ShamanItemType>('plank');
+      useState<ShamanItemType>('plank');
+
   const [itemCounts, setItemCounts] = useState<ItemCounts>({
     plank: 1,
     crate: 1,
@@ -41,37 +37,134 @@ export function App() {
     gust: 1,
     deleter: 1,
   });
+
   const [angleDeg, setAngleDeg] = useState(0);
   const [audioEnabled, setAudioEnabled] = useState(true);
 
   const sceneRef = useRef<GameScene | null>(null);
   const phaseEndsAtRef = useRef<number>(Date.now() + 20000);
+
   const audioRef = useRef<SpatialAudioEngine>(
-    new SpatialAudioEngine()
+      new SpatialAudioEngine()
   );
 
   const callbacksRef = useRef<GameUiCallbacks>({});
 
+  // Restore an existing authenticated session when the page loads.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function restoreSession() {
+      try {
+        const res = await fetch('/me', {
+          method: 'GET',
+          credentials: 'include',
+        });
+
+        if (!res.ok) {
+          return;
+        }
+
+        const data = (await res.json()) as { user?: User };
+
+        if (!data.user || cancelled) {
+          return;
+        }
+
+        setUsername(data.user.username);
+        setDisplayUsername(data.user.username);
+        setFurColor(data.user.furColor);
+        setPlaying(true);
+      } catch (error) {
+        console.error('Could not restore login session:', error);
+      } finally {
+        if (!cancelled) {
+          setAuthChecking(false);
+        }
+      }
+    }
+
+    restoreSession();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Handle successful login or registration.
+  const handleAuthSuccess = useCallback((user: User) => {
+    setUsername(user.username);
+    setDisplayUsername(user.username);
+    setFurColor(user.furColor);
+    setPlaying(true);
+  }, []);
+
+  // Unlock audio after a user interaction.
+  const handleUnlockAudio = useCallback(() => {
+    audioRef.current.unlock();
+  }, []);
+
+  // Log out and clear the authentication cookie.
+  async function handleLogout() {
+    if (loggingOut) return;
+
+    setLoggingOut(true);
+
+    try {
+      const res = await fetch('/logout', {
+        method: 'POST',
+        credentials: 'include',
+      });
+
+      if (!res.ok) {
+        console.error('Logout failed.');
+        return;
+      }
+
+      // Unmounting PhaserCanvas closes the current game connection.
+      setPlaying(false);
+      setUsername('');
+      setDisplayUsername('');
+      setFurColor('#f8efe4');
+      setConnectionStatus('connecting');
+    } catch (error) {
+      console.error('Logout request failed:', error);
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  // Forward game events to React state.
   callbacksRef.current = {
     onRoundStart: ({ phase: nextPhase, map, roundEndsAt, remainingMs }) => {
       setPhase(nextPhase);
+
       if (map) {
         setMapName(map.name);
       }
+
       const targetEndsAt =
-        remainingMs !== undefined ? Date.now() + remainingMs : roundEndsAt;
+          remainingMs !== undefined
+              ? Date.now() + remainingMs
+              : roundEndsAt;
+
       phaseEndsAtRef.current = targetEndsAt;
+
       setSecondsLeft(
-        Math.max(0, Math.ceil((targetEndsAt - Date.now()) / 1000))
+          Math.max(0, Math.ceil((targetEndsAt - Date.now()) / 1000))
       );
     },
 
     onRoundTimerUpdate: (endsAt, remainingMs) => {
       const targetEndsAt =
-        remainingMs !== undefined ? Date.now() + remainingMs : endsAt;
+          remainingMs !== undefined
+              ? Date.now() + remainingMs
+              : endsAt;
+
       phaseEndsAtRef.current = targetEndsAt;
+
       setSecondsLeft(
-        Math.max(0, Math.ceil((targetEndsAt - Date.now()) / 1000))
+          Math.max(0, Math.ceil((targetEndsAt - Date.now()) / 1000))
       );
     },
 
@@ -102,12 +195,16 @@ export function App() {
     },
   };
 
+  // Update the round countdown.
   useEffect(() => {
     if (!playing) return;
 
     const timer = window.setInterval(() => {
       setSecondsLeft(
-        Math.max(0, Math.ceil((phaseEndsAtRef.current - Date.now()) / 1000))
+          Math.max(
+              0,
+              Math.ceil((phaseEndsAtRef.current - Date.now()) / 1000)
+          )
       );
     }, 250);
 
@@ -118,17 +215,9 @@ export function App() {
     sceneRef.current = scene;
   }, []);
 
-  function handlePlay() {
-    const cleanUsername = username.trim()
-    if (!cleanUsername) return;
-    setUsername(cleanUsername)
-    setDisplayUsername(cleanUsername)
-    audioRef.current.unlock();
-    setPlaying(true);
-  }
-
   function handleToggleAudio() {
     const next = !audioEnabled;
+
     audioRef.current.setEnabled(next);
 
     if (next) {
@@ -138,168 +227,119 @@ export function App() {
     setAudioEnabled(next);
   }
 
+  // Wait until we know whether an existing session is available.
+  if (authChecking) {
+    return (
+        <main className="home">
+          <header className="header">
+            <div className="logo">🐰 Bunny Burrow</div>
+            <span>Hop into an adventure!</span>
+          </header>
+
+          <div className="loading-message">
+            <h2>Getting your bunny ready...</h2>
+            <p>Checking your account.</p>
+          </div>
+        </main>
+    );
+  }
+
+  // Require login or registration before entering the game.
   if (!playing) {
     return (
-      <main className="home">
-        <header className="header">
-          <a href="/" className="logo" aria-label="Bunny Burrow home">
-            🐰 Bunny Burrow
-          </a>
-          <span>A little adventure awaits...</span>
-      </header>
-
-        <section className="hero">
-          <div className="intro">
-            <p className="eyebrow">WELCOME TO THE MEADOW</p>
-
-            <h1>
-              Hop into a world
-              <br />
-              <span>of adventure!</span>
-            </h1>
-
-            <p className="description">
-              Collect golden carrots, explore magical forests,
-              bounce across mushrooms, and find your way
-              home to the burrow.
-            </p>
-
-            <div className="preview">
-              <div
-                className="bunny"
-                style={{ backgroundColor: furColor }}
-              >
-                🐰
-              </div>
-
-              <div>
-                <strong>Meet your bunny!</strong>
-                <p>Your adventure starts here.</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="create-card">
-            <h2>🌼 Create Your Bunny</h2>
-
-            <label htmlFor="username">Bunny name</label>
-            <input
-              id="username"
-              placeholder="Enter username"
-              value={username}
-              maxLength={20}
-              required
-              onChange={(e) => setUsername(e.target.value)}
-            />
-
-            <label>Choose fur color</label>
-
-            <div className="colors">
-              {COLORS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  aria-label={`Select ${color}`}
-                  className={furColor === color ? 'selected' : ''}
-                  style={{ backgroundColor: color }}
-                  onClick={() => setFurColor(color)}
-                />
-              ))}
-            </div>
-
-            <button
-              className="play"
-              disabled={!username.trim()}
-              onClick={handlePlay}
-            >
-              Let's Play! →
-            </button>
-
-            <p className="footer-note">
-              No pressure, just carrots and adventures. 🥕
-            </p>
-          </div>
-        </section>
-
-        <section className="features">
-          <div>🥕 <strong>Collect carrots</strong></div>
-          <div>🍄 <strong>Explore the world</strong></div>
-          <div>🏡 <strong>Find your burrow</strong></div>
-        </section>
-      </main>
+        <AuthModal
+            onSuccess={handleAuthSuccess}
+            onUnlockAudio={handleUnlockAudio}
+        />
     );
   }
 
   return (
-    <main className="game-screen">
-      <header className="game-header">
-        <div>
-          <a href="/" className="game-brand" aria-label="Bunny Burrow home">
-          🐰 <strong>Bunny Burrow</strong>
-          </a>
-        </div>
+      <main className="game-screen">
+        <header className="game-header">
+          <div>
+            <a href="/" className="game-brand" aria-label="Bunny Burrow home">
+              🐰 <strong>Bunny Burrow</strong>
+            </a>
+          </div>
 
-        <div className="game-hud">
+          <div className="game-hud">
           <span>
             🏠 {roomName} ({roomPlayers}/{maxPlayers})
           </span>
-          {phase === 'waiting' ? (
-            <span>⏳ Waiting for players ({secondsLeft}s)</span>
-          ) : (
-            <>
-              <span>🌿 {mapName}</span>
-              <span>⏱ {secondsLeft}s</span>
-            </>
-          )}
-          <span>
+
+            {phase === 'waiting' ? (
+                <span>⏳ Waiting for players ({secondsLeft}s)</span>
+            ) : (
+                <>
+                  <span>🌿 {mapName}</span>
+                  <span>⏱ {secondsLeft}s</span>
+                </>
+            )}
+
+            <span>
             <i style={{ backgroundColor: furColor }} />
-            {displayUsername || username}
+              {displayUsername || username}
           </span>
-          {connectionStatus !== 'connected' && (
-            <span>🔌 {connectionStatus}</span>
-          )}
-        </div>
 
-        <button
-          className="game-audio"
-          onClick={handleToggleAudio}
-        >
-          {audioEnabled ? '🔊' : '🔇'}
-        </button>
-      </header>
+            {connectionStatus !== 'connected' && (
+                <span>🔌 {connectionStatus}</span>
+            )}
+          </div>
 
-      <section className="stage-wrap">
-        <PhaserCanvas
-          username={username}
-          furColor={furColor}
-          audio={audioRef.current}
-          callbacksRef={callbacksRef}
-          onSceneReady={handleSceneReady}
-        />
+          <div className="game-header-actions">
+            <button
+                className="game-audio"
+                onClick={handleToggleAudio}
+                type="button"
+                aria-label={audioEnabled ? 'Mute audio' : 'Enable audio'}
+            >
+              {audioEnabled ? '🔊' : '🔇'}
+            </button>
 
-        {phase === 'playing' && (
-          <ShamanBar
-            selectedItem={selectedItem}
-            itemCounts={itemCounts}
-            angleDeg={angleDeg}
-            onSelectItem={(item) =>
-              sceneRef.current?.setShamanItem(item)
-            }
-            onRotate={(deg) =>
-              sceneRef.current?.rotateShamanItem(deg)
-            }
+            <button
+                type="button"
+                className="game-logout"
+                onClick={handleLogout}
+                disabled={loggingOut}
+            >
+              {loggingOut ? 'Logging out...' : 'Log out'}
+            </button>
+          </div>
+        </header>
+
+        <section className="stage-wrap">
+          <PhaserCanvas
+              username={username}
+              furColor={furColor}
+              audio={audioRef.current}
+              callbacksRef={callbacksRef}
+              onSceneReady={handleSceneReady}
           />
-        )}
-      </section>
 
-      <footer className="game-controls">
-        <span><kbd>A</kbd> <kbd>D</kbd> Move</span>
-        <span><kbd>W</kbd> / <kbd>Space</kbd> Jump</span>
-        <span><kbd>F</kbd> Boop</span>
-        <span><kbd>1-5</kbd> Select item</span>
-        <span><kbd>Q</kbd> / <kbd>E</kbd> Rotate</span>
-        <span>Click to use item</span>
-      </footer>
-    </main>
+          {phase === 'playing' && (
+              <ShamanBar
+                  selectedItem={selectedItem}
+                  itemCounts={itemCounts}
+                  angleDeg={angleDeg}
+                  onSelectItem={(item) =>
+                      sceneRef.current?.setShamanItem(item)
+                  }
+                  onRotate={(deg) =>
+                      sceneRef.current?.rotateShamanItem(deg)
+                  }
+              />
+          )}
+        </section>
+
+        <footer className="game-controls">
+          <span><kbd>A</kbd> <kbd>D</kbd> Move</span>
+          <span><kbd>W</kbd> / <kbd>Space</kbd> Jump</span>
+          <span><kbd>F</kbd> Boop</span>
+          <span><kbd>1-5</kbd> Select item</span>
+          <span><kbd>Q</kbd> / <kbd>E</kbd> Rotate</span>
+          <span>Click to use item</span>
+        </footer>
+      </main>
   );
 }

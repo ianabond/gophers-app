@@ -1,3 +1,4 @@
+
 import { useState, type FormEvent } from 'react';
 import { FUR_COLORS, type User } from '../types/game';
 
@@ -21,10 +22,12 @@ export function AuthModal({ onSuccess, onUnlockAudio }: AuthModalProps) {
     setSubmitting(true);
 
     const endpoint = mode === 'register' ? '/register' : '/login';
+
     const payload: Record<string, string> = {
       username: username.trim(),
       password,
     };
+
     if (mode === 'register') {
       payload.furColor = furColor;
     }
@@ -32,14 +35,21 @@ export function AuthModal({ onSuccess, onUnlockAudio }: AuthModalProps) {
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as { user?: User; error?: string };
+
+      const data = (await res.json()) as {
+        user?: User;
+        error?: string;
+      };
+
       if (!res.ok || !data.user) {
         setError(data.error || 'Authentication failed');
         return;
       }
+
       setPassword('');
       onSuccess(data.user);
     } catch {
@@ -50,95 +60,157 @@ export function AuthModal({ onSuccess, onUnlockAudio }: AuthModalProps) {
   };
 
   return (
-    <div className="auth-overlay">
-      <div className="auth-card">
-        <div className="auth-hero">
-          <span className="hero-bunny">🐰🥕🪵</span>
-          <h2>Welcome to BunnyBurrow</h2>
-          <p>
-            Team up in real time! Hop across platforms, summon planks &amp; bouncy mushrooms as
-            the Forest Shaman, snag the Golden Carrot, and dash back to the Tree Stump Nest.
-          </p>
-        </div>
+      <div className="home">
+        <header className="header">
+          <div className="logo">🐰 Bunny Burrow</div>
+          <span>Hop into an adventure!</span>
+        </header>
 
-        <div className="auth-tabs">
-          <button
-            type="button"
-            className={`auth-tab${mode === 'login' ? ' active' : ''}`}
-            onClick={() => {
-              setMode('login');
-              setError(null);
-            }}
-          >
-            Login
-          </button>
-          <button
-            type="button"
-            className={`auth-tab${mode === 'register' ? ' active' : ''}`}
-            onClick={() => {
-              setMode('register');
-              setError(null);
-            }}
-          >
-            Create Bunny
-          </button>
-        </div>
+        <main className="hero">
+          {/* Left side: Introduction */}
+          <section className="intro">
+            <div className="eyebrow">YOUR NEXT BIG ADVENTURE</div>
 
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <label>
-            <span>Bunny Username</span>
-            <input
-              type="text"
-              required
-              minLength={3}
-              maxLength={20}
-              pattern="[A-Za-z0-9_]+"
-              placeholder="cotton_tail"
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-            />
-          </label>
+            <h1>
+              A little hop.
+              <br />
+              A big <span>adventure.</span>
+            </h1>
 
-          <label>
-            <span>Password</span>
-            <input
-              type="password"
-              required
-              minLength={6}
-              maxLength={128}
-              placeholder="••••••••"
-              autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
+            <p className="description">
+              Team up in real time! Hop across platforms, summon planks
+              and bouncy mushrooms as the Forest Shaman, snag the Golden
+              Carrot, and dash back to the Tree Stump Nest.
+            </p>
 
-          {mode === 'register' && (
-            <div className="fur-picker-wrap">
-              <span>Choose Fur Color</span>
-              <div className="fur-picker">
-                {FUR_COLORS.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    className={`fur-option${furColor === color ? ' selected' : ''}`}
-                    style={{ backgroundColor: color }}
-                    title={color}
-                    onClick={() => setFurColor(color)}
-                  />
-                ))}
+            <div className="preview">
+              <div className="bunny">🐰</div>
+              <div>
+                <strong>Meet your new bunny!</strong>
+                <p>Choose your color and join the burrow.</p>
               </div>
             </div>
-          )}
+          </section>
 
-          {error && <div className="auth-error">{error}</div>}
+          {/* Right side: Login / registration */}
+          <section className="create-card">
+            <h2>{mode === 'register' ? 'Create Your Bunny' : 'Welcome Back!'}</h2>
 
-          <button type="submit" disabled={submitting} className="btn btn-primary btn-full">
-            {submitting ? 'Hopping in...' : mode === 'register' ? 'Create Bunny & Play!' : 'Hop In!'}
-          </button>
-        </form>
+            <p className="card-description">
+              {mode === 'register'
+                  ? 'Make your bunny and get ready to play!'
+                  : 'Your next adventure is waiting.'}
+            </p>
+
+            <div className="auth-modes">
+              <button
+                  type="button"
+                  className={mode === 'login' ? 'mode-active' : ''}
+                  onClick={() => {
+                    setMode('login');
+                    setError(null);
+                  }}
+              >
+                Login
+              </button>
+
+              <button
+                  type="button"
+                  className={mode === 'register' ? 'mode-active' : ''}
+                  onClick={() => {
+                    setMode('register');
+                    setError(null);
+                  }}
+              >
+                Create Bunny
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit}>
+              <label>
+                Bunny Username
+                <input
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={20}
+                    pattern="[A-Za-z0-9_]+"
+                    placeholder="cotton_tail"
+                    autoComplete="username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                />
+              </label>
+
+              <label>
+                Password
+                <input
+                    type="password"
+                    required
+                    minLength={6}
+                    maxLength={72}
+                    placeholder="Enter your password"
+                    autoComplete={
+                      mode === 'register' ? 'new-password' : 'current-password'
+                    }
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                />
+              </label>
+
+              {mode === 'register' && (
+                  <div className="color-picker">
+                    <label>Choose Your Bunny's Fur Color</label>
+
+                    <div className="colors">
+                      {FUR_COLORS.map((color) => (
+                          <button
+                              key={color}
+                              type="button"
+                              className={furColor === color ? 'selected' : ''}
+                              style={{ backgroundColor: color }}
+                              title={color}
+                              aria-label={`Select fur color ${color}`}
+                              aria-pressed={furColor === color}
+                              onClick={() => setFurColor(color)}
+                          />
+                      ))}
+                    </div>
+                  </div>
+              )}
+
+              {error && (
+                  <div className="auth-error" role="alert">
+                    {error}
+                  </div>
+              )}
+
+              <button
+                  type="submit"
+                  disabled={submitting}
+                  className="play"
+              >
+                {submitting
+                    ? 'Hopping in...'
+                    : mode === 'register'
+                        ? 'Create Bunny & Play!'
+                        : 'Hop In!'}
+              </button>
+            </form>
+
+            <p className="footer-note">
+              {mode === 'register'
+                  ? 'Your adventure starts here!'
+                  : "Don't have a bunny yet? Create one above!"}
+            </p>
+          </section>
+        </main>
+
+        <footer className="features">
+          <div>🥕 Collect Golden Carrots</div>
+          <div>🍄 Build with the Forest Shaman</div>
+          <div>🐰 Play Together in Real Time</div>
+        </footer>
       </div>
-    </div>
   );
 }
