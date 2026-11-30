@@ -360,10 +360,14 @@ init(data: GameSceneInitData): void {
   }
 
   public rotateShamanItem(degDelta: number): void {
-    this.shamanAngleRad += Phaser.Math.DegToRad(degDelta);
-    const deg = Math.round(Phaser.Math.RadToDeg(this.shamanAngleRad));
-    this.uiCallbacks?.onShamanAngleChanged?.(deg);
-  }
+  const currentDeg = Phaser.Math.RadToDeg(this.shamanAngleRad);
+
+  const newDeg = Phaser.Math.Wrap(currentDeg + degDelta, 0, 360);
+
+  this.shamanAngleRad = Phaser.Math.DegToRad(newDeg);
+
+  this.uiCallbacks?.onShamanAngleChanged?.(newDeg);
+}
 
   private setupCollisions(): void {
     // Recompute active sensor contacts every physics step so removing platforms
