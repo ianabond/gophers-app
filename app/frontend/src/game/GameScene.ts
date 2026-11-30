@@ -468,10 +468,8 @@ init(data: GameSceneInitData): void {
         this.showBanner('Round Complete! Next meadow loading...');
         break;
       case 'round_ending_soon':
+        case 'round_ending_soon':
         this.uiCallbacks?.onRoundTimerUpdate?.(msg.roundEndsAt, msg.remainingMs);
-        if (!this.localState.finished) {
-          this.showBanner('First bunny made it! Round ending soon!');
-        }
         break;
       case 'player_joined':
         if (msg.player.username !== this.selfUsername) {
