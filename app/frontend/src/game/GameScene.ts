@@ -134,6 +134,7 @@ export class GameScene extends Phaser.Scene {
 
   private selfUsername: string | null = null;
   private championUsername: string | null = null;
+  private rankings: { username: string; firstPlaces: number }[] = [];
   private currentMap: MapData | null = null;
   private phase: 'waiting' | 'playing' | 'intermission' = 'waiting';
 
@@ -848,29 +849,38 @@ preload(): void {
       .setDepth(3);
   }
 
-  // Ask the leaderboard who is #1 and move the crown to them.
-  private async refreshChampion(): Promise<void> {
-    try {
-      const res = await fetch('/api/leaderboard?limit=1', { credentials: 'same-origin' });
-      if (!res.ok) return;
-      const data = await res.json();
-      const top = data.entries?.[0];
-      this.championUsername = top && top.firstPlaces > 0 ? top.username : null;
-      this.applyChampionCrown();
-    } catch {
-      // If the request fails, keep the current crown.
-    }
-  }
-
-  // Show the crown only on the champion's bunny.
-  private applyChampionCrown(): void {
-    const all = [this.localBunny, ...this.remoteBunnies.values()];
-    for (const bunny of all) {
-      if (bunny?.crown) {
-        bunny.crown.setVisible(bunny.username === this.championUsername);
+    // Get the leaderboard (best first) and update the crown.
+    private async refreshChampion(): Promise<void> {
+      try {
+        const res = await fetch('/api/leaderboard?limit=100', { credentials: 'omit' });
+        if (!res.ok) return;
+        const data = await res.json();
+        this.rankings = (data.entries || []).map((e: { username: string; firstPlaces: number }) => ({
+          username: e.username,
+          firstPlaces: e.firstPlaces,
+        }));
+        this.applyChampionCrown();
+      } catch {
+        // If the request fails, keep the current crown.
       }
     }
-  }
+  
+    // Crown the best-ranked player who is currently in this room.
+    private applyChampionCrown(): void {
+      const present = new Set<string>(this.remoteBunnies.keys());
+      if (this.localBunny) present.add(this.localBunny.username);
+  
+      // Rankings are sorted best-first, so the first one in the room is the champion.
+      const top = this.rankings.find((r) => present.has(r.username) && r.firstPlaces > 0);
+      this.championUsername = top ? top.username : null;
+  
+      const all = [this.localBunny, ...this.remoteBunnies.values()];
+      for (const bunny of all) {
+        if (bunny?.crown) {
+          bunny.crown.setVisible(bunny.username === this.championUsername);
+        }
+      }
+    }
 
   private createBunnyContainer(player: PlayerSnapshot): BunnyVisual {
     const texKey = ensureBunnyTexture(this, player.furColor || '#f8efe4');
@@ -960,6 +970,7 @@ preload(): void {
     container.setPosition(player.x, player.y);
 
     this.localBunny = container;
+    this.applyChampionCrown();
     this.localState.hasCarrot = Boolean(player.hasCarrot);
     this.localState.finished = Boolean(player.finished);
     this.localState.groundContacts = 0;
@@ -984,6 +995,7 @@ preload(): void {
         label: 'remote_bunny',
       });
       this.remoteBunnies.set(p.username, rb);
+      this.applyChampionCrown();
     } else {
       rb.targetX = p.x;
       rb.targetY = p.y;
@@ -1004,6 +1016,7 @@ preload(): void {
     if (rb) {
       this.destroyBunnyVisual(rb);
       this.remoteBunnies.delete(username);
+      this.applyChampionCrown();
     }
   }
 
