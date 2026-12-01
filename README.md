@@ -187,12 +187,42 @@ The game features four distinct maps, each with its own theme, difficulty, and l
 - **Mushroom Cavern:** An underground environment with mushroom-themed scenery.
 - **Twilight Hollow:** A more challenging environment designed around platforming and navigation.
 
-Maps contain platforms, obstacles, a carrot objective, and a stump that serves as the destination. The environment changes as players progress through rounds.
+Maps contain platforms, obstacles, a carrot objective, and a stump that serves as the destination. Each environment has its own background colors, terrain, and platform arrangement. The environment changes as players progress through rounds, keeping gameplay from becoming repetitive.
 
-Phaser handles rendering, animations, visual effects, and game-object management rather than relying on manually drawn shapes on a basic HTML canvas.
+The game uses **parallax scrolling** to create a sense of depth. Background elements such as the sky, sun, distant hills, and foreground scenery move at different speeds as the camera follows the player.
+
+Bunnies are represented using custom sprites with additional visual elements, including their names, held carrots, and interaction effects. Animations and particle effects are used to provide feedback when players jump, land, collect items, or interact with the environment.
 
 ## Gameplay Overview
 
-Each player registers a bunny that enters a room of other online players or it is placed in its own room. When a round begins, each bunny is given one building object.
+Each player creates a bunny by entering a username and selecting a fur color. Players then enter a room containing other online players, or are placed in their own room if no other players are available.
 
-The goal of each bunny is to grab the carrot and reach the nest first. Prevent other bunnies from reaching the nest first if needed by placing given building objects or using a deleter to remove an object they placed.
+When a round begins, each bunny receives one of each available building and interaction item. The goal is to collect the golden carrot and reach the stump nest before the other players.
+
+Players can use their available objects to create obstacles, build platforms, or change the routes through the map. The Deleter can be used to remove objects that have already been placed. Players can also use the Boop ability to knock nearby bunnies backward and interfere with their progress.
+
+The game uses Matter.js to handle the physical interactions between bunnies, platforms, and placed objects. This allows players to collide with one another and interact with the environment instead of simply moving through it.
+
+Each round has a timer and a shared objective. Once the round ends, players enter a 10-second waiting period before the next round begins. A new map is randomly selected, and players are returned to their starting positions for another round.
+
+## Audio and Spatial Feedback
+
+Sounds are generated for several gameplay events, including:
+- Bunny jumping and landing.
+- Bouncing off objects.
+- Using the Boop ability.
+- Collecting the golden carrot.
+- Entering the stump nest.
+- Placing or interacting with objects.
+
+The audio system also implements basic spatial audio. It calculates the distance and horizontal position of a sound relative to the local player's position. Sounds become quieter as their source moves farther away, while stereo panning makes sounds coming from the left or right side of the game world play through the corresponding speaker.
+
+### Main Source Files
+
+- `app/frontend/src/game/GameScene.ts` – Main Phaser game implementation. Handles map creation, player movement, Matter.js physics, collisions, camera movement, animations, item interactions, and gameplay events.
+- `app/frontend/src/game/textures.ts` – Generates custom textures for bunnies, platforms, objects, and particle effects using the HTML Canvas 2D API.
+- `app/frontend/src/game/audio.ts` – Implements procedural sound effects and spatial audio using the Web Audio API.
+- `app/frontend/src/components/PhaserCanvas.tsx` – Creates and configures the Phaser game instance and connects it to the React application.
+- `app/frontend/src/components/ShamanBar.tsx` – Provides the interface for selecting and rotating available items and displaying remaining item counts.
+- `app/frontend/src/App.tsx` – Main React application that integrates the game canvas with the surrounding interface.
+- `app/frontend/src/types/game.ts` – Contains TypeScript definitions for game data, including players, maps, items, and game messages.
