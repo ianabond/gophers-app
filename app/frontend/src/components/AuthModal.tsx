@@ -1,6 +1,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { FUR_COLORS, type User } from '../types/game';
+import { LeaderboardTable, useLeaderboardData } from './LeaderboardTable';
 
 interface AuthModalProps {
   onSuccess: (user: User) => void;
@@ -14,6 +15,12 @@ export function AuthModal({ onSuccess, onUnlockAudio }: AuthModalProps) {
   const [furColor, setFurColor] = useState<string>(FUR_COLORS[0]);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const {
+    entries: leaderboardEntries,
+    loading: leaderboardLoading,
+    error: leaderboardError,
+    refresh: refreshLeaderboard,
+  } = useLeaderboardData(10);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -205,6 +212,35 @@ export function AuthModal({ onSuccess, onUnlockAudio }: AuthModalProps) {
             </p>
           </section>
         </main>
+
+        <section className="home-leaderboard" aria-label="Public leaderboard">
+          <div className="leaderboard-card home-leaderboard-card">
+            <div className="leaderboard-top">
+              <div>
+                <div className="leaderboard-eyebrow">FOREST STANDINGS</div>
+                <h2>🏆 Bunny Champions</h2>
+                <p className="leaderboard-subtitle">
+                  Top 10 players ranked by 1st-place round wins.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className="leaderboard-refresh"
+                onClick={() => void refreshLeaderboard()}
+                disabled={leaderboardLoading}
+              >
+                {leaderboardLoading ? 'Refreshing...' : '↻ Refresh'}
+              </button>
+            </div>
+
+            <LeaderboardTable
+              entries={leaderboardEntries}
+              loading={leaderboardLoading}
+              error={leaderboardError}
+            />
+          </div>
+        </section>
 
         <footer className="features">
           <div>🥕 Collect Golden Carrots</div>

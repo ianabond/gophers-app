@@ -1,6 +1,7 @@
 package rooms
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -124,8 +125,8 @@ func TestRoomCapacityOverflowAndCleanup(t *testing.T) {
 }
 
 func TestPlayerCollisionAndRoundRestart(t *testing.T) {
-	if defaultWaitingDuration != 20*time.Second {
-		t.Fatalf("expected default waiting duration 20s, got %v", defaultWaitingDuration)
+	if defaultWaitingDuration != 10*time.Second {
+		t.Fatalf("expected default waiting duration 10s, got %v", defaultWaitingDuration)
 	}
 
 	prevWait := defaultWaitingDuration
@@ -484,5 +485,206 @@ func TestFirstFinishShortensRoundToThreeSeconds(t *testing.T) {
 
 			break
 		}
+	}
+}
+
+func waitForRoomsCount(t *testing.T, manager *Manager, want int) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		manager.mu.Lock()
+		got := len(manager.rooms)
+		manager.mu.Unlock()
+		if got == want {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for active rooms count == %d", want)
+}
+
+func TestRelativeRoomIDsAndUnlimitedScaling(t *testing.T) {
+	manager := NewManager()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ws", testWSHandler(manager))
+
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	// Connect 20 players: should scale into Room 1 (8), Room 2 (8), Room 3 (4).
+	conns := make([]*websocket.Conn, 0, 20)
+	welcomes := make([]network.ServerMessage, 0, 20)
+	defer func() {
+		for _, c := range conns {
+			if c != nil {
+				_ = c.Close()
+			}
+		}
+	}()
+
+	for i := 0; i < 20; i++ {
+		c, w := dialTestClient(t, srv.URL, "Bunny")
+		conns = append(conns, c)
+		welcomes = append(welcomes, w)
+
+		expectedRoomNum := (i / MaxPlayersPerRoom) + 1
+		expectedName := fmt.Sprintf("Room %d", expectedRoomNum)
+		expectedID := fmt.Sprintf("room-%d", expectedRoomNum)
+		if w.RoomName != expectedName || w.RoomID != expectedID {
+			t.Fatalf("player %d expected %s (%s), got %s (%s)", i+1, expectedName, expectedID, w.RoomName, w.RoomID)
+		}
+	}
+
+	// Empty Room 1 (first 8 connections); Room 2 should become Room 1 and Room 3 should become Room 2.
+	for i := 0; i < 8; i++ {
+		_ = conns[i].Close()
+		conns[i] = nil
+	}
+	waitForRoomsCount(t, manager, 2)
+
+	readRoomUpdated := func(conn *websocket.Conn, wantID, wantName string) {
+		t.Helper()
+		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		for {
+			var msg network.ServerMessage
+			if err := conn.ReadJSON(&msg); err != nil {
+				t.Fatalf("did not receive room_updated (%s): %v", wantName, err)
+			}
+			if msg.Type == "room_updated" && msg.RoomID == wantID && msg.RoomName == wantName {
+				return
+			}
+		}
+	}
+
+	readRoomUpdated(conns[8], "room-1", "Room 1")
+	readRoomUpdated(conns[16], "room-2", "Room 2")
+
+	// Close all remaining rooms, then create and empty 6 rooms in sequence; the 7th must still be Room 1.
+	for i := 8; i < 20; i++ {
+		_ = conns[i].Close()
+		conns[i] = nil
+	}
+	waitForRoomsCount(t, manager, 0)
+
+	for cycle := 1; cycle <= 7; cycle++ {
+		c, w := dialTestClient(t, srv.URL, "Cycler")
+		if w.RoomID != "room-1" || w.RoomName != "Room 1" {
+			_ = c.Close()
+			t.Fatalf("cycle %d expected room-1 / Room 1, got %s / %s", cycle, w.RoomID, w.RoomName)
+		}
+		_ = c.Close()
+		waitForRoomsCount(t, manager, 0)
+	}
+}
+
+func TestMidMatchJoiningAndWinCallback(t *testing.T) {
+	prevWait := defaultWaitingDuration
+	defaultWaitingDuration = 100 * time.Millisecond
+	defer func() { defaultWaitingDuration = prevWait }()
+
+	type finishEvent struct {
+		userID       int64
+		isFirstPlace bool
+	}
+	finishes := make(chan finishEvent, 4)
+
+	manager := NewManager()
+	manager.SetOnPlayerFinish(func(userID int64, isFirstPlace bool) {
+		finishes <- finishEvent{userID: userID, isFirstPlace: isFirstPlace}
+	})
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ws", testWSHandler(manager))
+
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	// Player 1 joins and waits for Round 1 to start.
+	c1, _ := dialTestClient(t, srv.URL, "Alice")
+	defer c1.Close()
+
+	var round1MapID string
+	_ = c1.SetReadDeadline(time.Now().Add(2 * time.Second))
+	for {
+		var msg network.ServerMessage
+		if err := c1.ReadJSON(&msg); err != nil {
+			t.Fatalf("c1 did not receive round_start: %v", err)
+		}
+		if msg.Type == "round_start" {
+			round1MapID = msg.Map.ID
+			break
+		}
+	}
+
+	// Player 1 spawns a plank mid-round.
+	_ = c1.WriteJSON(network.ClientMessage{
+		Type:     "shaman_spawn",
+		ItemType: "plank",
+		X:        420,
+		Y:        340,
+	})
+	_ = c1.SetReadDeadline(time.Now().Add(2 * time.Second))
+	for {
+		var msg network.ServerMessage
+		if err := c1.ReadJSON(&msg); err != nil {
+			t.Fatalf("c1 did not receive object_spawned: %v", err)
+		}
+		if msg.Type == "object_spawned" {
+			break
+		}
+	}
+
+	// Player 2 joins mid-match and should get the active playing phase, map, timer, and plank.
+	c2, w2 := dialTestClient(t, srv.URL, "Bob")
+	defer c2.Close()
+
+	if w2.Phase != "playing" {
+		t.Fatalf("mid-match joiner expected phase playing, got %q", w2.Phase)
+	}
+	if w2.Map == nil || w2.Map.ID != round1MapID {
+		t.Fatalf("mid-match joiner expected active map %q, got %+v", round1MapID, w2.Map)
+	}
+	if w2.RemainingMs <= 0 {
+		t.Fatalf("mid-match joiner expected positive remainingMs, got %d", w2.RemainingMs)
+	}
+	if len(w2.Objects) != 1 || w2.Objects[0].Type != "plank" {
+		t.Fatalf("mid-match joiner expected existing plank object, got %+v", w2.Objects)
+	}
+
+	// Player 2 finishes 1st, Player 1 finishes 2nd -> verify win callbacks.
+	_ = c2.WriteJSON(network.ClientMessage{Type: "carrot_pickup"})
+	_ = c2.WriteJSON(network.ClientMessage{Type: "stump_reach"})
+	time.Sleep(40 * time.Millisecond)
+	_ = c1.WriteJSON(network.ClientMessage{Type: "carrot_pickup"})
+	_ = c1.WriteJSON(network.ClientMessage{Type: "stump_reach"})
+
+	ev1 := <-finishes
+	ev2 := <-finishes
+	if ev1.userID != 2 || !ev1.isFirstPlace {
+		t.Fatalf("expected user 2 1st place win, got %+v", ev1)
+	}
+	if ev2.userID != 1 || ev2.isFirstPlace {
+		t.Fatalf("expected user 1 2nd place non-win finish, got %+v", ev2)
+	}
+
+	// Wait for round_ended (intermission), then verify a 3rd player joining gets positive intermission timer.
+	_ = c1.SetReadDeadline(time.Now().Add(3 * time.Second))
+	for {
+		var msg network.ServerMessage
+		if err := c1.ReadJSON(&msg); err != nil {
+			t.Fatalf("did not receive round_ended: %v", err)
+		}
+		if msg.Type == "round_ended" {
+			break
+		}
+	}
+
+	c3, w3 := dialTestClient(t, srv.URL, "Charlie")
+	defer c3.Close()
+	if w3.Phase != "intermission" {
+		t.Fatalf("intermission joiner expected phase intermission, got %q", w3.Phase)
+	}
+	if w3.RemainingMs <= 0 {
+		t.Fatalf("intermission joiner expected positive remainingMs, got %d", w3.RemainingMs)
 	}
 }

@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
+import { LeaderboardPage } from './components/LeaderboardPage';
 import { PhaserCanvas } from './components/PhaserCanvas';
 import { ShamanBar } from './components/ShamanBar';
 import { SpatialAudioEngine } from './game/audio';
@@ -8,7 +9,14 @@ import type { GameScene, GameUiCallbacks } from './game/GameScene';
 import type { ConnectionStatus } from './network/socket';
 import type { ItemCounts, ShamanItemType, User } from './types/game';
 
+type AppRoute = '/' | '/leaderboard';
+
+function routeFromLocation(): AppRoute {
+  return window.location.pathname === '/leaderboard' ? '/leaderboard' : '/';
+}
+
 export function App() {
+  const [route, setRoute] = useState<AppRoute>(() => routeFromLocation());
   const [username, setUsername] = useState('');
   const [displayUsername, setDisplayUsername] = useState('');
   const [furColor, setFurColor] = useState('#f8efe4');
@@ -19,7 +27,7 @@ export function App() {
 
   const [mapName, setMapName] = useState('Connecting...');
   const [phase, setPhase] = useState<'waiting' | 'playing' | 'intermission'>('waiting');
-  const [secondsLeft, setSecondsLeft] = useState(20);
+  const [secondsLeft, setSecondsLeft] = useState(10);
   const [roomName, setRoomName] = useState('Joining room...');
   const [roomPlayers, setRoomPlayers] = useState(0);
   const [maxPlayers, setMaxPlayers] = useState(8);
@@ -42,13 +50,37 @@ export function App() {
   const [audioEnabled, setAudioEnabled] = useState(true);
 
   const sceneRef = useRef<GameScene | null>(null);
-  const phaseEndsAtRef = useRef<number>(Date.now() + 20000);
+  const phaseEndsAtRef = useRef<number>(Date.now() + 10000);
 
   const audioRef = useRef<SpatialAudioEngine>(
       new SpatialAudioEngine()
   );
 
   const callbacksRef = useRef<GameUiCallbacks>({});
+
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(routeFromLocation());
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigate = useCallback((nextRoute: AppRoute) => {
+    if (window.location.pathname !== nextRoute) {
+      window.history.pushState({}, '', nextRoute);
+    }
+    setRoute(nextRoute);
+  }, []);
+
+  const resetSessionState = useCallback(() => {
+    setPlaying(false);
+    setUsername('');
+    setDisplayUsername('');
+    setFurColor('#f8efe4');
+    setConnectionStatus('connecting');
+  }, []);
 
   // Restore an existing authenticated session when the page loads.
   useEffect(() => {
@@ -117,11 +149,7 @@ export function App() {
         return;
       }
 
-      setPlaying(false);
-      setUsername('');
-      setDisplayUsername('');
-      setFurColor('#f8efe4');
-      setConnectionStatus('connecting');
+      resetSessionState();
     } catch (error) {
       console.error('Logout request failed:', error);
     } finally {
@@ -192,7 +220,7 @@ export function App() {
 
   // Update the round countdown.
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || route !== '/') return;
 
     const timer = window.setInterval(() => {
       setSecondsLeft(
@@ -204,7 +232,7 @@ export function App() {
     }, 250);
 
     return () => window.clearInterval(timer);
-  }, [playing]);
+  }, [playing, route]);
 
   const handleSceneReady = useCallback((scene: GameScene | null) => {
     sceneRef.current = scene;
@@ -239,12 +267,24 @@ export function App() {
     );
   }
 
-  // Require login or registration before entering the game.
+  // Require login or registration before entering the game or leaderboard.
   if (!playing) {
     return (
         <AuthModal
             onSuccess={handleAuthSuccess}
             onUnlockAudio={handleUnlockAudio}
+        />
+    );
+  }
+
+  if (route === '/leaderboard') {
+    return (
+        <LeaderboardPage
+            username={displayUsername || username}
+            furColor={furColor}
+            loggingOut={loggingOut}
+            onBackToGame={() => navigate('/')}
+            onLogout={handleLogout}
         />
     );
   }
@@ -255,7 +295,15 @@ export function App() {
       <main className="game-screen">
         <header className="game-header">
           <div>
-            <a href="/" className="game-brand" aria-label="Bunny Burrow home">
+            <a
+                href="/"
+                className="game-brand"
+                aria-label="Bunny Burrow home"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/');
+                }}
+            >
               🐰 <strong>Bunny Burrow</strong>
             </a>
           </div>
@@ -287,6 +335,14 @@ export function App() {
           </div>
 
           <div className="game-header-actions">
+            <button
+                type="button"
+                className="game-nav-btn"
+                onClick={() => navigate('/leaderboard')}
+            >
+              🏆 Leaderboard
+            </button>
+
             <button
                 className="game-audio"
                 onClick={handleToggleAudio}

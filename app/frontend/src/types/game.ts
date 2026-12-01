@@ -26,11 +26,11 @@ export interface User {
 }
 
 export interface LeaderboardEntry {
+  rank: number;
+  id: number;
   username: string;
   furColor: string;
-  carrotsCollected: number;
   firstPlaces: number;
-  shamanSaves: number;
 }
 
 export interface Point {
@@ -182,6 +182,13 @@ export type ServerMessage =
     }
   | { type: 'round_ended'; roundNumber: number; nextRoundAt: number; remainingMs?: number }
   | { type: 'round_ending_soon'; roundEndsAt: number; remainingMs?: number }
+  | {
+      type: 'room_updated';
+      roomId: string;
+      roomName: string;
+      roomPlayers: number;
+      maxPlayers: number;
+    }
   | {
       type: 'player_joined';
       player: PlayerSnapshot;

@@ -91,8 +91,7 @@ export function SidePanel({
         <ol className="leaderboard-list">
           {leaderboard.map((row) => (
             <li key={row.username}>
-              {row.username} — {row.carrotsCollected} 🥕 · {row.firstPlaces} 🏆 ·{' '}
-              {row.shamanSaves} ✨
+              {row.username} — {row.firstPlaces} 🏆
             </li>
           ))}
         </ol>

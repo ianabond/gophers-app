@@ -468,8 +468,15 @@ init(data: GameSceneInitData): void {
         this.showBanner('Round Complete! Next meadow loading...');
         break;
       case 'round_ending_soon':
-        case 'round_ending_soon':
         this.uiCallbacks?.onRoundTimerUpdate?.(msg.roundEndsAt, msg.remainingMs);
+        break;
+      case 'room_updated':
+        this.uiCallbacks?.onRoomUpdated?.({
+          roomId: msg.roomId,
+          roomName: msg.roomName,
+          roomPlayers: msg.roomPlayers,
+          maxPlayers: msg.maxPlayers,
+        });
         break;
       case 'player_joined':
         if (msg.player.username !== this.selfUsername) {
@@ -608,6 +615,8 @@ init(data: GameSceneInitData): void {
     this.uiCallbacks?.onOnlineCountChanged?.(msg.players.length);
     if (msg.phase === 'waiting') {
       this.showBanner(`${msg.roomName} · Waiting for players...`);
+    } else if (msg.phase === 'intermission') {
+      this.showBanner(`${msg.roomName} · Round Complete! Next meadow loading...`);
     } else {
       this.showBanner(`${msg.roomName} · ${msg.map.name}`);
     }
@@ -932,6 +941,7 @@ init(data: GameSceneInitData): void {
     let rb = this.remoteBunnies.get(p.username);
     if (!rb) {
       rb = this.createBunnyContainer(p);
+      rb.setVisible(!rb.finished);
       // Give remote bunnies a solid Matter.js collider so players physically collide.
       rb.matterBody = this.matter.add.rectangle(p.x, p.y + 2, 26, 40, {
         isStatic: true,

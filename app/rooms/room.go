@@ -19,7 +19,7 @@ const (
 	boopCooldown         = 1200 * time.Millisecond
 )
 
-var defaultWaitingDuration = 20 * time.Second
+var defaultWaitingDuration = 10 * time.Second
 
 type joinRequest struct {
 	client   *network.Client
@@ -38,10 +38,16 @@ type userCheckRequest struct {
 	reply  chan bool
 }
 
+type roomIdentity struct {
+	id   string
+	name string
+}
+
 // Room runs a single multiplayer game room inside its own goroutine.
 type Room struct {
-	ID   string
-	Name string
+	internalID int
+	ID         string
+	Name       string
 
 	clients   map[*network.Client]*game.Player
 	joinOrder []*network.Client
@@ -61,17 +67,33 @@ type Room struct {
 	finishedCount   int
 	pairCollisions  map[string]time.Time
 
-	joinCh      chan joinRequest
-	leaveCh     chan *network.Client
-	msgCh       chan clientAction
-	userCheckCh chan userCheckRequest
-	done        chan struct{}
-	onEmpty     func(roomID string)
+	joinCh         chan joinRequest
+	leaveCh        chan *network.Client
+	msgCh          chan clientAction
+	userCheckCh    chan userCheckRequest
+	identityCh     chan roomIdentity
+	done           chan struct{}
+	onEmpty        func(internalID int)
+	onPlayerFinish func(userID int64, isFirstPlace bool)
 }
 
 // NewRoom creates a new room ready to be started with `go room.Run()`.
 func NewRoom(id, name string, onEmpty func(roomID string)) *Room {
+	return newRoom(0, id, name, func(int) {
+		if onEmpty != nil {
+			onEmpty(id)
+		}
+	}, nil)
+}
+
+func newRoom(
+	internalID int,
+	id, name string,
+	onEmpty func(internalID int),
+	onPlayerFinish func(userID int64, isFirstPlace bool),
+) *Room {
 	return &Room{
+		internalID:      internalID,
 		ID:              id,
 		Name:            name,
 		clients:         make(map[*network.Client]*game.Player),
@@ -82,8 +104,28 @@ func NewRoom(id, name string, onEmpty func(roomID string)) *Room {
 		leaveCh:         make(chan *network.Client, 16),
 		msgCh:           make(chan clientAction, 256),
 		userCheckCh:     make(chan userCheckRequest),
+		identityCh:      make(chan roomIdentity, 16),
 		done:            make(chan struct{}),
 		onEmpty:         onEmpty,
+		onPlayerFinish:  onPlayerFinish,
+	}
+}
+
+// IsClosed reports whether the room goroutine has shut down.
+func (r *Room) IsClosed() bool {
+	select {
+	case <-r.done:
+		return true
+	default:
+		return false
+	}
+}
+
+// UpdateIdentity updates the room's relative ID and display name and notifies connected clients.
+func (r *Room) UpdateIdentity(id, name string) {
+	select {
+	case r.identityCh <- roomIdentity{id: id, name: name}:
+	case <-r.done:
 	}
 }
 
@@ -174,10 +216,25 @@ func (r *Room) Run() {
 				close(r.done)
 
 				if r.onEmpty != nil {
-					go r.onEmpty(r.ID)
+					go r.onEmpty(r.internalID)
 				}
 
 				return
+			}
+
+		case ident := <-r.identityCh:
+			if r.ID != ident.id || r.Name != ident.name {
+				r.ID = ident.id
+				r.Name = ident.name
+				if len(r.clients) > 0 {
+					r.broadcast(network.ServerMessage{
+						Type:        "room_updated",
+						RoomID:      r.ID,
+						RoomName:    r.Name,
+						RoomPlayers: len(r.clients),
+						MaxPlayers:  MaxPlayersPerRoom,
+					})
+				}
 			}
 
 		case act := <-r.msgCh:
@@ -219,6 +276,13 @@ func (r *Room) addClient(c *network.Client, rawName, rawColor string, now time.T
 	r.clients[c] = player
 	r.joinOrder = append(r.joinOrder, c)
 
+	endsAt := r.roundEndsAt
+	var nextRoundAtMs int64
+	if r.phase == game.PhaseIntermission {
+		endsAt = r.nextRoundAt
+		nextRoundAtMs = r.nextRoundAt.UnixMilli()
+	}
+
 	// Send full room snapshot to the newly joined player.
 	c.SendJSON(network.ServerMessage{
 		Type:         "welcome",
@@ -230,8 +294,9 @@ func (r *Room) addClient(c *network.Client, rawName, rawColor string, now time.T
 		RoundNumber:  r.roundNumber,
 		Phase:        r.phase,
 		Map:          &r.currentMap,
-		RoundEndsAt:  r.roundEndsAt.UnixMilli(),
-		RemainingMs:  remainingMillis(r.roundEndsAt, now),
+		RoundEndsAt:  endsAt.UnixMilli(),
+		NextRoundAt:  nextRoundAtMs,
+		RemainingMs:  remainingMillis(endsAt, now),
 		Objects:      r.objectList(),
 		Players:      r.playerSnapshots(true),
 	})
@@ -327,6 +392,10 @@ func (r *Room) handleAction(c *network.Client, msg network.ClientMessage, now ti
 		player.CarrotsCollected++
 		if place == 1 {
 			player.FirstPlaces++
+		}
+
+		if r.onPlayerFinish != nil && c.UserID > 0 {
+			r.onPlayerFinish(c.UserID, place == 1)
 		}
 
 		r.broadcast(network.ServerMessage{

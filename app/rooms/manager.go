@@ -7,20 +7,34 @@ import (
 	"gophers/network"
 )
 
-// Manager creates and tracks active game rooms, keeping up to 8 players per room.
-type Manager struct {
-	mu     sync.Mutex
-	rooms  []*Room
-	nextID int
+type managedRoom struct {
+	internalID int
+	relNum     int
+	room       *Room
 }
 
-// NewManager initializes an empty RoomManager.
+// Manager creates and tracks active game rooms, keeping up to 8 players per room.
+type Manager struct {
+	mu             sync.Mutex
+	rooms          []*managedRoom
+	nextInternalID int
+	onPlayerFinish func(userID int64, isFirstPlace bool)
+}
+
+// NewManager initializes an empty room Manager.
 func NewManager() *Manager {
 	return &Manager{}
 }
 
-// JoinGuest places a guest into the first room with open capacity,
-// or creates a new room.
+// SetOnPlayerFinish registers a callback invoked when a player finishes a round.
+func (m *Manager) SetOnPlayerFinish(fn func(userID int64, isFirstPlace bool)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onPlayerFinish = fn
+}
+
+// JoinGuest places a player into the first room with open capacity,
+// or creates a new room. Active rooms are always numbered 1..N.
 //
 // The manager lock ensures two simultaneous connections from the same
 // account cannot both pass the duplicate-account check.
@@ -31,9 +45,13 @@ func (m *Manager) JoinGuest(
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if m.pruneClosedRoomsLocked() {
+		m.relabelRoomsLocked()
+	}
+
 	// Check every active room before allowing this account to join.
-	for _, room := range m.rooms {
-		if room.HasUser(c.UserID) {
+	for _, mr := range m.rooms {
+		if mr.room.HasUser(c.UserID) {
 			return nil, fmt.Errorf(
 				"user %d already has an active game connection",
 				c.UserID,
@@ -41,21 +59,27 @@ func (m *Manager) JoinGuest(
 		}
 	}
 
-	// Try to join an existing room.
-	for _, room := range m.rooms {
-		if room.TryJoin(c, username, furColor) {
-			return room, nil
+	// Try to join an existing room (lowest relative room number first).
+	for _, mr := range m.rooms {
+		if mr.room.TryJoin(c, username, furColor) {
+			return mr.room, nil
 		}
 	}
 
-	// No existing room has capacity, so create a new one.
-	m.nextID++
+	// No existing room has capacity, so create a new one with the next relative number.
+	m.nextInternalID++
+	internalID := m.nextInternalID
+	relNum := len(m.rooms) + 1
 
-	roomID := fmt.Sprintf("room-%d", m.nextID)
-	roomName := fmt.Sprintf("Room %d", m.nextID)
+	roomID := fmt.Sprintf("room-%d", relNum)
+	roomName := fmt.Sprintf("Room %d", relNum)
 
-	room := NewRoom(roomID, roomName, m.removeRoom)
-	m.rooms = append(m.rooms, room)
+	room := newRoom(internalID, roomID, roomName, m.removeRoom, m.onPlayerFinish)
+	m.rooms = append(m.rooms, &managedRoom{
+		internalID: internalID,
+		relNum:     relNum,
+		room:       room,
+	})
 
 	go room.Run()
 
@@ -66,14 +90,51 @@ func (m *Manager) JoinGuest(
 	return room, nil
 }
 
-func (m *Manager) removeRoom(roomID string) {
+func (m *Manager) removeRoom(internalID int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	for i, room := range m.rooms {
-		if room.ID == roomID {
+	removed := false
+	for i, mr := range m.rooms {
+		if mr.internalID == internalID {
 			m.rooms = append(m.rooms[:i], m.rooms[i+1:]...)
-			return
+			removed = true
+			break
+		}
+	}
+
+	if m.pruneClosedRoomsLocked() || removed {
+		m.relabelRoomsLocked()
+	}
+}
+
+func (m *Manager) pruneClosedRoomsLocked() bool {
+	if len(m.rooms) == 0 {
+		return false
+	}
+
+	kept := m.rooms[:0]
+	pruned := false
+	for _, mr := range m.rooms {
+		if mr.room.IsClosed() {
+			pruned = true
+			continue
+		}
+		kept = append(kept, mr)
+	}
+	m.rooms = kept
+	return pruned
+}
+
+func (m *Manager) relabelRoomsLocked() {
+	for i, mr := range m.rooms {
+		relNum := i + 1
+		if mr.relNum != relNum {
+			mr.relNum = relNum
+			mr.room.UpdateIdentity(
+				fmt.Sprintf("room-%d", relNum),
+				fmt.Sprintf("Room %d", relNum),
+			)
 		}
 	}
 }

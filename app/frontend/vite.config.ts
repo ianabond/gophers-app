@@ -9,6 +9,12 @@ export default defineConfig({
 
   server: {
     proxy: {
+      '/api': {
+        target: 'http://localhost:8000',
+      },
+      '/me': {
+        target: 'http://localhost:8000',
+      },
       '/ws': {
         target: 'http://localhost:8000',
         ws: true,
