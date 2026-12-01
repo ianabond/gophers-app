@@ -23,12 +23,12 @@ Then open http://localhost:8080. Only Docker is needed; the first build takes a 
 - The domain `bunnyburrowgame.fun` points to the DigitalOcean droplet with a DNS A record.
 - The server uses `compose.prod.yml` and `nginx/nginx.prod.conf`: nginx listens on ports 80 and 443, and HTTP requests redirect (301) to the same path on HTTPS.
 - The certificate comes from Let's Encrypt via Certbot (`certbot certonly --standalone -d bunnyburrowgame.fun`) and stays in `/etc/letsencrypt` on the server.
-- The database password is in a `.env` file on the server (`POSTGRES_PASSWORD`).
-- Start or update after new commits:
+- The production database password is in a `.env.prod` file on the server only (`POSTGRES_PASSWORD`). It is never committed (`.gitignore` covers it) and is separate from any `.env` in the repo.
+- Start or update after new commits (always pass `--env-file .env.prod`):
   ```bash
   git pull
-  docker compose -f compose.prod.yml up -d --build
-  docker compose -f compose.prod.yml restart nginx
+  docker compose --env-file .env.prod -f compose.prod.yml up -d --build
+  docker compose --env-file .env.prod -f compose.prod.yml restart nginx
   ```
   Restarting nginx makes it pick up the rebuilt containers and any config changes (otherwise it can return 502 Bad Gateway).
 - Containers restart automatically (`restart: unless-stopped`) after a crash or reboot.
