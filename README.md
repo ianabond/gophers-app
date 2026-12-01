@@ -36,7 +36,7 @@ Then open http://localhost:8080. Only Docker is needed; the first build takes a 
 - The server firewall only allows ports 22, 80, and 443.
 - Every response includes `X-Content-Type-Options: nosniff`.
 ---
-## Objective 2 -- User Authentication & Account Management
+## Objective 2 - User Authentication & Account Management
 
 ### Overview
 
