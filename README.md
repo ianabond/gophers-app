@@ -226,3 +226,4 @@ The audio system also implements basic spatial audio. It calculates the distance
 - `app/frontend/src/components/ShamanBar.tsx` – Provides the interface for selecting and rotating available items and displaying remaining item counts.
 - `app/frontend/src/App.tsx` – Main React application that integrates the game canvas with the surrounding interface.
 - `app/frontend/src/types/game.ts` – Contains TypeScript definitions for game data, including players, maps, items, and game messages.
+
