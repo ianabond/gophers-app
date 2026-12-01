@@ -884,8 +884,8 @@ preload(): void {
       .setAngle(28)
       .setVisible(Boolean(player.hasCarrot));
       const crown = this.add
-      .image(1, -16, 'champion-crown')
-      .setDisplaySize(22, 13)
+      .image(0, -58, 'champion-crown')
+      .setDisplaySize(30, 18)
       .setVisible(player.username === this.championUsername);
     const nameTag = this.add
       .text(0, -40, player.username, {
