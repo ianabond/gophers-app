@@ -101,7 +101,7 @@ interface BunnyVisual extends Phaser.GameObjects.Container {
   aura: Phaser.GameObjects.Arc;
   bunnySprite: Phaser.GameObjects.Image;
   carrotSprite: Phaser.GameObjects.Image;
-  crown: Phaser.GameObjects.Text;
+  crown: Phaser.GameObjects.Image;  
   nameTag: Phaser.GameObjects.Text;
   emoteText: Phaser.GameObjects.Text;
   username: string;
@@ -133,6 +133,7 @@ export class GameScene extends Phaser.Scene {
   private uiCallbacks: GameUiCallbacks | null = null;
 
   private selfUsername: string | null = null;
+  private championUsername: string | null = null;
   private currentMap: MapData | null = null;
   private phase: 'waiting' | 'playing' | 'intermission' = 'waiting';
 
@@ -217,7 +218,9 @@ init(data: GameSceneInitData): void {
   this.localUsername = data.username;
   this.localFurColor = data.furColor;
 }
-
+preload(): void {
+  this.load.image('champion-crown', '/static/crown.png');
+}
   create(): void {
     generateAllTextures(this);
 
@@ -450,15 +453,18 @@ init(data: GameSceneInitData): void {
     switch (msg.type) {
       case 'welcome':
         this.applyWelcome(msg);
+        void this.refreshChampion();
         break;
       case 'waiting_start':
         this.applyWaitingStart(msg);
+        void this.refreshChampion();
         break;
       case 'round_start':
         this.applyRoundStart(msg);
         break;
       case 'round_ended':
         this.phase = 'intermission';
+        void this.refreshChampion();
         this.uiCallbacks?.onRoundStart?.({
           phase: 'intermission',
           map: this.currentMap!,
@@ -842,6 +848,30 @@ init(data: GameSceneInitData): void {
       .setDepth(3);
   }
 
+  // Ask the leaderboard who is #1 and move the crown to them.
+  private async refreshChampion(): Promise<void> {
+    try {
+      const res = await fetch('/api/leaderboard?limit=1', { credentials: 'same-origin' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const top = data.entries?.[0];
+      this.championUsername = top && top.firstPlaces > 0 ? top.username : null;
+      this.applyChampionCrown();
+    } catch {
+      // If the request fails, keep the current crown.
+    }
+  }
+
+  // Show the crown only on the champion's bunny.
+  private applyChampionCrown(): void {
+    const all = [this.localBunny, ...this.remoteBunnies.values()];
+    for (const bunny of all) {
+      if (bunny?.crown) {
+        bunny.crown.setVisible(bunny.username === this.championUsername);
+      }
+    }
+  }
+
   private createBunnyContainer(player: PlayerSnapshot): BunnyVisual {
     const texKey = ensureBunnyTexture(this, player.furColor || '#f8efe4');
     const container = this.add.container(player.x, player.y).setDepth(12) as BunnyVisual;
@@ -853,7 +883,10 @@ init(data: GameSceneInitData): void {
       .setScale(0.46)
       .setAngle(28)
       .setVisible(Boolean(player.hasCarrot));
-    const crown = this.add.text(0, -34, '✨', { fontSize: '16px' }).setOrigin(0.5).setVisible(false);
+      const crown = this.add
+      .image(0, -58, 'champion-crown')
+      .setDisplaySize(30, 18)
+      .setVisible(player.username === this.championUsername);
     const nameTag = this.add
       .text(0, -40, player.username, {
         fontFamily: 'Trebuchet MS, sans-serif',
