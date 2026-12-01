@@ -49,6 +49,57 @@ export function App() {
   const [angleDeg, setAngleDeg] = useState(0);
   const [audioEnabled, setAudioEnabled] = useState(true);
 
+
+  // Background music: lobby track while waiting/between rounds, room track during a round.
+  const lobbyMusicRef = useRef<HTMLAudioElement | null>(null);
+  const roomMusicRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    const lobby = new Audio('/static/music/lobby.mp3');
+    const room = new Audio('/static/music/room.mp3');
+    lobby.loop = true;
+    room.loop = true;
+    lobby.volume = 0.35;
+    room.volume = 0.35;
+    lobbyMusicRef.current = lobby;
+    roomMusicRef.current = room;
+
+    return () => {
+      lobby.pause();
+      room.pause();
+    };
+  }, []);
+
+  useEffect(() => {
+    const lobby = lobbyMusicRef.current;
+    const room = roomMusicRef.current;
+    if (!lobby || !room) return;
+
+    // No music before joining, on the leaderboard page, or when muted.
+    if (!playing || !audioEnabled || route === '/leaderboard') {
+      lobby.pause();
+      room.pause();
+      return;
+    }
+
+    const current = phase === 'playing' ? room : lobby;
+    const other = phase === 'playing' ? lobby : room;
+
+    other.pause();
+    other.currentTime = 0;
+
+    current.play().catch(() => {
+      // Browsers block audio until the user clicks or presses a key, so try again then.
+      const retry = () => {
+        if (current.paused) current.play().catch(() => {});
+      };
+      window.addEventListener('pointerdown', retry, { once: true });
+      window.addEventListener('keydown', retry, { once: true });
+    });
+  }, [playing, phase, audioEnabled, route]);
+
+
+
   const sceneRef = useRef<GameScene | null>(null);
   const phaseEndsAtRef = useRef<number>(Date.now() + 10000);
 
