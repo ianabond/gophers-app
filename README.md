@@ -231,3 +231,32 @@ The audio system also implements basic spatial audio. It calculates the distance
 - `app/frontend/src/App.tsx` – Main React application that integrates the game canvas with the surrounding interface.
 - `app/frontend/src/types/game.ts` – Contains TypeScript definitions for game data, including players, maps, items, and game messages.
 
+---
+
+## Additional Features
+
+### Background Music
+
+Two looping tracks play depending on the game phase:
+
+| Game state | Music |
+| --- | --- |
+| Login screen, leaderboard page | None |
+| Waiting for players, between rounds | Lobby track (`lobby.mp3`) |
+| Round in progress | Room track (`room.mp3`), restarts each round |
+
+- The files live in `app/frontend/public/music/` and are served at `/static/music/...`.
+- The 🔊/🔇 button mutes and unmutes the music together with the sound effects.
+- Music plays at 35% volume so it stays below the sound effects.
+- Browsers block audio until the user interacts with the page, so if playback is blocked, the music starts on the first click or key press.
+- The logic is in `app/frontend/src/App.tsx`: it switches tracks when the game phase changes and stops music when the player leaves the game or mutes.
+
+### Champion Crown
+
+The best-ranked player in each room wears a crown above their bunny.
+
+- **Who gets it:** the player with the most first-place finishes on the leaderboard among the players currently in the room. If the overall #1 is not in the room, the next-best player present gets it. Nobody gets a crown until someone has at least one win.
+- **One crown per room:** each room has its own champion, and everyone in a room sees the same crown, because every browser uses the same leaderboard order (ties go to the player who registered first).
+- **When it updates:** the game fetches the leaderboard (`/api/leaderboard`) when a player joins, when a round ends, and when the lobby starts. When players join or leave, the crown is recalculated from the saved list without another request, so the database is only queried a few times per round.
+- **How it is drawn:** the crown image (`app/frontend/public/crown.png`) is loaded by Phaser and added to each bunny's container, so it moves with the bunny. It is only shown on the champion.
+- The logic is in `app/frontend/src/game/GameScene.ts` (`refreshChampion` and `applyChampionCrown`).
