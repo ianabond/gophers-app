@@ -177,3 +177,22 @@ Bunny Burrow is a real-time multiplayer 2D platformer powered by **Go WebSockets
 | `1`–`5` | Select item |
 | `Q` / `E` (or Mouse Wheel) | Rotate selected item |
 | Mouse click | Use selected item (place / delete) |
+
+## Graphics and Game Environment
+
+The game features four distinct maps, each with its own theme, difficulty, and layout:
+
+- **Sunlit Meadow:** A beginner-friendly environment with a grassy outdoor setting.
+- **Frosty Pine Ridge:** A winter-themed environment with icy terrain.
+- **Mushroom Cavern:** An underground environment with mushroom-themed scenery.
+- **Twilight Hollow:** A more challenging environment designed around platforming and navigation.
+
+Maps contain platforms, obstacles, a carrot objective, and a stump that serves as the destination. The environment changes as players progress through rounds.
+
+Phaser handles rendering, animations, visual effects, and game-object management rather than relying on manually drawn shapes on a basic HTML canvas.
+
+## Gameplay Overview
+
+Each player registers a bunny that enters a room of other online players or it is placed in its own room. When a round begins, each bunny is given one building object.
+
+The goal of each bunny is to grab the carrot and reach the nest first. Prevent other bunnies from reaching the nest first if needed by placing given building objects or using a deleter to remove an object they placed.
