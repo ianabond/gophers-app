@@ -36,6 +36,94 @@ Then open http://localhost:8080. Only Docker is needed; the first build takes a 
 - The server firewall only allows ports 22, 80, and 443.
 - Every response includes `X-Content-Type-Options: nosniff`.
 ---
+## Objective 2 -- User Authentication & Account Management
+
+### Overview
+
+Bunny Burrow includes a user authentication system that lets players
+create accounts and return to the game with the same identity. Instead
+of relying only on a temporary guest name, players can register with a
+username and password, choose a bunny fur color, and log in again during
+later sessions.
+
+Authentication is handled by a separate Go service in the `auth/`
+directory. Keeping account management separate from the main game server
+makes the system easier to maintain: the auth service manages
+registration and login, while the main application focuses on the game
+and real-time multiplayer connections.
+
+### How Authentication Works
+
+When a player registers, the auth server validates the submitted account
+information and stores the new account in PostgreSQL. Passwords are
+hashed with `bcrypt` before they are saved, so the database does not
+store users' plaintext passwords. User records also contain
+account-related information, including the player's selected fur color
+and game statistics.
+
+When a player logs in, the auth server checks the submitted credentials
+against the stored account. If they are valid, it creates a JSON Web
+Token (JWT) and signs it using the RSA private key. The token includes
+claims such as the user's identity, issuer, audience, and expiration
+time. It is returned to the browser in an `HttpOnly` cookie named
+`auth_token`, which helps prevent client-side JavaScript from reading
+the token.
+
+The main application can verify JWT signatures using the corresponding
+RSA public key. This allows it to check that a token was issued by the
+trusted auth service without needing access to the private signing key.
+
+### RSA Key Management
+
+The auth server manages its RSA keys automatically. When it starts, it
+checks whether a private key already exists. If one is not present, it
+generates a new 2048-bit RSA keypair. The private key is used only by
+the auth service to sign tokens, while the public key is shared with the
+main application for verification.
+
+Docker named volumes keep the keys available across container restarts
+and rebuilds. The auth container mounts the volume containing the
+private key, and the app receives the shared public key through a
+read-only mount. This separation prevents the game server from accessing
+the private signing key. Key files are excluded from Git, so they are
+not committed to the repository.
+
+### Authentication Endpoints
+
+The auth server exposes the following HTTP endpoints:
+
+  -----------------------------------------------------------------------
+  Method                  Endpoint                Purpose
+  ----------------------- ----------------------- -----------------------
+  `POST`                  `/register`             Validates information
+                                                  and creates a user
+                                                  account
+
+  `POST`                  `/login`                Checks credentials and
+                                                  issues an
+                                                  authentication cookie
+
+  `POST`                  `/logout`               Clears the
+                                                  authentication cookie
+
+  `GET`                   `/health`               Reports whether the
+                                                  auth server is healthy
+  -----------------------------------------------------------------------
+
+### Docker Integration and Testing
+
+The auth server runs as its own service alongside the game application
+and PostgreSQL database through Docker Compose. A health check allows
+dependent services to wait for the auth server to become ready. In
+production, the application is served through Nginx over HTTPS, and the
+authentication cookie is configured for secure transport.
+
+The authentication system was tested by registering an account, logging
+out, and logging back in with the same credentials. The RSA key
+generation and persistence behavior was also tested by starting the
+services without an existing keypair and then restarting the containers.
+The auth server reused the persisted keys instead of generating a new
+pair, and the application continued to run successfully.
 
 ## Objective 3 – WebSockets (Real-Time Multiplayer)
 
