@@ -688,3 +688,65 @@ func TestMidMatchJoiningAndWinCallback(t *testing.T) {
 		t.Fatalf("intermission joiner expected positive remainingMs, got %d", w3.RemainingMs)
 	}
 }
+
+func TestSoloFinishDoesNotCountAsWin(t *testing.T) {
+	prevWait := defaultWaitingDuration
+	defaultWaitingDuration = 100 * time.Millisecond
+	defer func() { defaultWaitingDuration = prevWait }()
+
+	type finishEvent struct {
+		userID       int64
+		isFirstPlace bool
+	}
+	finishes := make(chan finishEvent, 2)
+
+	manager := NewManager()
+	manager.SetOnPlayerFinish(func(userID int64, isFirstPlace bool) {
+		finishes <- finishEvent{userID: userID, isFirstPlace: isFirstPlace}
+	})
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ws", testWSHandler(manager))
+
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	c1, _ := dialTestClient(t, srv.URL, "Alice")
+	defer c1.Close()
+
+	_ = c1.SetReadDeadline(time.Now().Add(2 * time.Second))
+	for {
+		var msg network.ServerMessage
+		if err := c1.ReadJSON(&msg); err != nil {
+			t.Fatalf("c1 did not receive round_start: %v", err)
+		}
+		if msg.Type == "round_start" {
+			break
+		}
+	}
+
+	_ = c1.WriteJSON(network.ClientMessage{Type: "carrot_pickup"})
+	_ = c1.WriteJSON(network.ClientMessage{Type: "stump_reach"})
+
+	ev := <-finishes
+	if ev.userID != 1 || ev.isFirstPlace {
+		t.Fatalf("expected solo finish to not count as a win, got %+v", ev)
+	}
+
+	_ = c1.SetReadDeadline(time.Now().Add(2 * time.Second))
+	for {
+		var msg network.ServerMessage
+		if err := c1.ReadJSON(&msg); err != nil {
+			t.Fatalf("c1 did not receive bunny_nested: %v", err)
+		}
+		if msg.Type == "bunny_nested" {
+			if msg.FirstPlaces != 0 {
+				t.Fatalf("expected FirstPlaces 0 for solo finish, got %d", msg.FirstPlaces)
+			}
+			if msg.CarrotsCollected != 1 {
+				t.Fatalf("expected CarrotsCollected 1 for solo finish, got %d", msg.CarrotsCollected)
+			}
+			break
+		}
+	}
+}

@@ -387,15 +387,16 @@ func (r *Room) handleAction(c *network.Client, msg network.ClientMessage, now ti
 
 		r.finishedCount++
 		place := r.finishedCount
+		isWin := place == 1 && len(r.clients) > 1
 		player.Finished = true
 		player.Place = &place
 		player.CarrotsCollected++
-		if place == 1 {
+		if isWin {
 			player.FirstPlaces++
 		}
 
 		if r.onPlayerFinish != nil && c.UserID > 0 {
-			r.onPlayerFinish(c.UserID, place == 1)
+			r.onPlayerFinish(c.UserID, isWin)
 		}
 
 		r.broadcast(network.ServerMessage{
